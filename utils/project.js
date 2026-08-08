@@ -58,11 +58,14 @@ export function setStatus(name, status) {
   }
   if (!projectExists(name)) return { error: `Project not found: ${name}.` };
   const p = projectMetaPath(name);
+  if (!fs.existsSync(p)) return { error: `No project.md for ${name}. Run 'workspace project init' first.` };
   const meta = fs.readFileSync(p, 'utf8');
   const updated = meta.replace(/^(## Status:).*$/m, `$1 ${status}`);
   if (updated === meta) {
     // no Status line — append it after the title
-    fs.writeFileSync(p, meta.replace(/^(# .+)$/m, `$1\n\n## Status: ${status}`));
+    const withStatus = meta.replace(/^(# .+)$/m, `$1\n\n## Status: ${status}`);
+    if (withStatus === meta) return { error: `Cannot add Status to ${name}/project.md (no # title).` };
+    fs.writeFileSync(p, withStatus);
   } else {
     fs.writeFileSync(p, updated);
   }

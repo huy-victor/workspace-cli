@@ -88,6 +88,7 @@ export function autoArchive(projectName, prefix, currentMonth) {
     if (m[1] >= currentMonth) continue; // same or future month: leave
     const from = path.join(dir, f);
     const to = path.join(archived, f);
+    if (fs.existsSync(to)) continue; // idempotent: don't clobber existing archive
     fs.renameSync(from, to);
     moved.push({ from, to });
   }

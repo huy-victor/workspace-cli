@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { initProject, listAllProjects, getStatus, setStatus } from '../utils/project.js';
 import { projectDir, projectExists } from '../utils/paths.js';
-
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-proj-'));
   fs.mkdirSync(path.join(base, 'Projects'), { recursive: true });
@@ -75,5 +74,28 @@ test('setStatus updates Status line; invalid rejected', () => {
     assert.equal(getStatus('p1').status, 'Done');
     const bad = setStatus('p1', 'Whatever');
     assert.ok(bad.error);
+  } finally { teardown(base); }
+});
+
+test('setStatus on project without project.md returns error (no throw)', () => {
+  const base = setup();
+  try {
+    // create dir without project.md
+    fs.mkdirSync(projectDir('raw'), { recursive: true });
+    const res = setStatus('raw', 'Active');
+    assert.ok(res.error);
+    assert.match(res.error, /project init/);
+  } finally { teardown(base); }
+});
+
+test('setStatus appends Status when line missing but has title', () => {
+  const base = setup();
+  try {
+    fs.mkdirSync(projectDir('p2'), { recursive: true });
+    fs.writeFileSync(path.join(projectDir('p2'), 'project.md'), '# p2\n\nSome description\n');
+    const res = setStatus('p2', 'Satisfied');
+    assert.equal(res.status, 'Satisfied');
+    const st = getStatus('p2');
+    assert.equal(st.status, 'Satisfied');
   } finally { teardown(base); }
 });

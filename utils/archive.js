@@ -12,11 +12,14 @@ import { currentMonth, isValidMonth } from './date.js';
 export { autoArchive } from './paths.js';
 
 // Manually archive month files for a project.
-// archiveMonth(projectName, month) — month default: previous month (if any files exist older than current).
-// Returns { archived: [{from, to}], month }
+// archiveMonth(projectName, month) — month default: all older than current month.
+// Returns { archived: [{from, to}], month } or { error }.
 export function archiveMonth(projectName, month) {
   if (!projectExists(projectName)) {
     return { error: `Project not found: ${projectName}.` };
+  }
+  if (month && !isValidMonth(month)) {
+    return { error: `Invalid month "${month}". Use YYYY-MM format, e.g. 2026-07.` };
   }
   const dir = projectDir(projectName);
   const archived = archivedDir(projectName);
@@ -33,6 +36,7 @@ export function archiveMonth(projectName, month) {
       if (!month && fileMonth >= currentMonth()) continue;
       const from = path.join(dir, f);
       const to = path.join(archived, f);
+      if (fs.existsSync(to)) continue; // idempotent: don't clobber existing archive
       fs.mkdirSync(archived, { recursive: true });
       fs.renameSync(from, to);
       moved.push({ from, to });

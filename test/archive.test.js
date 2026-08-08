@@ -5,6 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { archiveMonth } from '../utils/archive.js';
+import { currentMonth } from '../utils/date.js';
+
+function monthOffset(n) {
+  const d = new Date();
+  d.setMonth(d.getMonth() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-arch-'));
@@ -21,28 +28,35 @@ function teardown(base) {
 test('archiveMonth without month archives all older than current', () => {
   const { base, proj } = setup();
   try {
-    fs.writeFileSync(path.join(proj, '2026-05-done.md'), 'a');
-    fs.writeFileSync(path.join(proj, '2026-06-work-log.md'), 'b');
-    fs.writeFileSync(path.join(proj, '2026-07-done.md'), 'c');
-    // current month file left in root (we don't know it here; use 2026-07 as "older than now")
-    const res = archiveMonth('demo'); // default: all older than currentMonth()
-    // current month is 2026-08 in this env; 2026-05/06/07 all older → archived
-    assert.ok(res.archived.length >= 2);
-    assert.ok(fs.existsSync(path.join(proj, 'Archived', '2026-05-done.md')));
-    assert.ok(fs.existsSync(path.join(proj, 'Archived', '2026-06-work-log.md')));
-    assert.ok(fs.existsSync(path.join(proj, 'Archived', '2026-07-done.md')));
+    const m1 = monthOffset(3); // 3 months ago
+    const m2 = monthOffset(2);
+    const m3 = monthOffset(1);
+    fs.writeFileSync(path.join(proj, `${m1}-done.md`), 'a');
+    fs.writeFileSync(path.join(proj, `${m2}-work-log.md`), 'b');
+    fs.writeFileSync(path.join(proj, `${m3}-done.md`), 'c');
+    fs.writeFileSync(path.join(proj, `${currentMonth()}-done.md`), 'cur'); // current stays
+    const res = archiveMonth('demo');
+    assert.equal(res.archived.length, 3);
+    assert.ok(fs.existsSync(path.join(proj, 'Archived', `${m1}-done.md`)));
+    assert.ok(fs.existsSync(path.join(proj, 'Archived', `${m2}-work-log.md`)));
+    assert.ok(fs.existsSync(path.join(proj, 'Archived', `${m3}-done.md`)));
+    // current month stays in root
+    assert.ok(fs.existsSync(path.join(proj, `${currentMonth()}-done.md`)));
+    assert.ok(!fs.existsSync(path.join(proj, 'Archived', `${currentMonth()}-done.md`)));
   } finally { teardown(base); }
 });
 
 test('archiveMonth with specific month archives only that month', () => {
   const { base, proj } = setup();
   try {
-    fs.writeFileSync(path.join(proj, '2026-05-done.md'), 'a');
-    fs.writeFileSync(path.join(proj, '2026-06-done.md'), 'b');
-    const res = archiveMonth('demo', '2026-05');
+    const m1 = monthOffset(3);
+    const m2 = monthOffset(2);
+    fs.writeFileSync(path.join(proj, `${m1}-done.md`), 'a');
+    fs.writeFileSync(path.join(proj, `${m2}-done.md`), 'b');
+    const res = archiveMonth('demo', m1);
     assert.equal(res.archived.length, 1);
-    assert.equal(path.basename(res.archived[0].to), '2026-05-done.md');
-    assert.ok(fs.existsSync(path.join(proj, '2026-06-done.md')));
+    assert.equal(path.basename(res.archived[0].to), `${m1}-done.md`);
+    assert.ok(fs.existsSync(path.join(proj, `${m2}-done.md`)));
   } finally { teardown(base); }
 });
 
@@ -51,5 +65,26 @@ test('archiveMonth on missing project returns error', () => {
   try {
     const res = archiveMonth('nope');
     assert.ok(res.error);
+  } finally { teardown(base); }
+});
+
+test('archiveMonth invalid month returns error', () => {
+  const { base } = setup();
+  try {
+    const res = archiveMonth('demo', '2026-5');
+    assert.ok(res.error);
+    assert.match(res.error, /YYYY-MM/);
+  } finally { teardown(base); }
+});
+
+test('archiveMonth is idempotent (does not clobber existing archive)', () => {
+  const { base, proj } = setup();
+  try {
+    const m1 = monthOffset(3);
+    fs.writeFileSync(path.join(proj, `${m1}-done.md`), 'a');
+    fs.writeFileSync(path.join(proj, 'Archived', `${m1}-done.md`), 'existing');
+    const res = archiveMonth('demo', m1);
+    assert.equal(res.archived.length, 0); // already archived → skipped
+    assert.equal(fs.readFileSync(path.join(proj, 'Archived', `${m1}-done.md`), 'utf8'), 'existing');
   } finally { teardown(base); }
 });
