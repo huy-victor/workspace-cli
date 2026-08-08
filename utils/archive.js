@@ -1,5 +1,42 @@
-// utils/archive.js — Lazy auto-archive
-// Every write to a month file (done/log) first archives older month files.
-// Re-export from paths.js to keep a dedicated module per design (todo Phase 2).
+// utils/archive.js — Lazy auto-archive + manual fallback
+// Auto: every write to a month file (done/log) first archives older month files
+// (autoArchive in paths.js). Manual: `archive month` moves a given month's files.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  projectDir, projectExists, archivedDir, monthFileName,
+} from './paths.js';
+import { currentMonth, isValidMonth } from './date.js';
 
 export { autoArchive } from './paths.js';
+
+// Manually archive month files for a project.
+// archiveMonth(projectName, month) — month default: previous month (if any files exist older than current).
+// Returns { archived: [{from, to}], month }
+export function archiveMonth(projectName, month) {
+  if (!projectExists(projectName)) {
+    return { error: `Project not found: ${projectName}.` };
+  }
+  const dir = projectDir(projectName);
+  const archived = archivedDir(projectName);
+  const moved = [];
+  const prefixes = ['done', 'work-log'];
+  for (const prefix of prefixes) {
+    const re = new RegExp(`^(\\d{4}-\\d{2})-${prefix}\\.md$`);
+    for (const f of fs.readdirSync(dir)) {
+      const m = f.match(re);
+      if (!m) continue;
+      const fileMonth = m[1];
+      // archive this month specifically, or all older than current if month omitted
+      if (month && fileMonth !== month) continue;
+      if (!month && fileMonth >= currentMonth()) continue;
+      const from = path.join(dir, f);
+      const to = path.join(archived, f);
+      fs.mkdirSync(archived, { recursive: true });
+      fs.renameSync(from, to);
+      moved.push({ from, to });
+    }
+  }
+  return { archived: moved, month: month || 'all-older' };
+}

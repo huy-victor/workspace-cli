@@ -1,0 +1,79 @@
+// test/project.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { initProject, listAllProjects, getStatus, setStatus } from '../utils/project.js';
+import { projectDir, projectExists } from '../utils/paths.js';
+
+function setup() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-proj-'));
+  fs.mkdirSync(path.join(base, 'Projects'), { recursive: true });
+  process.env.WORKSPACE_ROOT = base;
+  return base;
+}
+function teardown(base) {
+  delete process.env.WORKSPACE_ROOT;
+  fs.rmSync(base, { recursive: true, force: true });
+}
+
+test('initProject scaffolds structure + project.md', () => {
+  const base = setup();
+  try {
+    const res = initProject({ name: 'my-proj', desc: 'A test project' });
+    assert.equal(res.created, true);
+    const dir = projectDir('my-proj');
+    assert.ok(fs.existsSync(path.join(dir, 'todo.md')));
+    assert.ok(fs.existsSync(path.join(dir, 'Archived')));
+    assert.ok(fs.existsSync(path.join(dir, 'artifacts')));
+    const meta = fs.readFileSync(path.join(dir, 'project.md'), 'utf8');
+    assert.match(meta, /^# my-proj$/m);
+    assert.match(meta, /## Status: Active/);
+    assert.match(meta, /A test project/);
+  } finally { teardown(base); }
+});
+
+test('initProject rejects invalid name + duplicate', () => {
+  const base = setup();
+  try {
+    let res = initProject({ name: 'Bad Name' });
+    assert.equal(res.created, false);
+    assert.match(res.reason, /kebab-case/);
+    res = initProject({ name: 'ok-proj' });
+    assert.equal(res.created, true);
+    res = initProject({ name: 'ok-proj' });
+    assert.equal(res.created, false);
+    assert.match(res.reason, /already exists/);
+  } finally { teardown(base); }
+});
+
+test('listAllProjects returns created projects', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'beta' });
+    initProject({ name: 'alpha' });
+    assert.deepEqual(listAllProjects(), ['alpha', 'beta']);
+  } finally { teardown(base); }
+});
+
+test('getStatus reads Status line', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'p1' });
+    const st = getStatus('p1');
+    assert.equal(st.status, 'Active');
+  } finally { teardown(base); }
+});
+
+test('setStatus updates Status line; invalid rejected', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'p1' });
+    const res = setStatus('p1', 'Done');
+    assert.equal(res.status, 'Done');
+    assert.equal(getStatus('p1').status, 'Done');
+    const bad = setStatus('p1', 'Whatever');
+    assert.ok(bad.error);
+  } finally { teardown(base); }
+});

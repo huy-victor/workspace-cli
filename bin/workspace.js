@@ -4,11 +4,15 @@
 // only asks the AI for authored content. Design locked in project.md.
 
 import { Command } from 'commander';
+import path from 'node:path';
 import { device } from '../utils/device.js';
-import { workspaceRoot, checkWorkspaceRoot } from '../utils/paths.js';
+import { workspaceRoot, checkWorkspaceRoot, projectDir } from '../utils/paths.js';
 import { resolveProject } from '../utils/prompt.js';
 import * as todo from '../utils/todo.js';
 import * as done from '../utils/done.js';
+import * as log from '../utils/log.js';
+import * as project from '../utils/project.js';
+import * as archive from '../utils/archive.js';
 import { currentMonth } from '../utils/date.js';
 
 const program = new Command();
@@ -125,14 +129,116 @@ doneCmd.command('list')
     }
   });
 
-// ---- placeholders Phase 4 ----
-const phases = () => {
-  console.error('[workspace] Phase 4 commands not implemented yet (log/project/archive).');
-  process.exitCode = 1;
-};
-program.command('log').description('log add/list (Phase 4)').action(phases);
-program.command('project').description('project init/list/status (Phase 4)').action(phases);
-program.command('archive').description('archive month (Phase 4)').action(phases);
+// ---- log ----
+const logCmd = program.command('log').description('Manage work-log (add/list)');
+
+logCmd.command('add')
+  .description('Add a work-log entry (Date + Device auto)')
+  .requiredOption('--done <text>', 'what was done (required)')
+  .requiredOption('--next <text>', 'what is next (required)')
+  .option('--notes <text>', 'notes (optional)')
+  .option('--project <name>', 'project name (default: guided list)')
+  .action(async (opts) => {
+    const { name } = resolveProject(opts.project);
+    const res = log.addLog(name, { done: opts.done, next: opts.next, notes: opts.notes });
+    console.log(`[workspace] Log entry added (project: ${name}, ${res.heading})`);
+  });
+
+logCmd.command('list')
+  .description('List work-log entries for a month')
+  .option('--month <YYYY-MM>', `month (default: current ${currentMonth()})`)
+  .option('--project <name>', 'project name (default: guided list)')
+  .action(async (opts) => {
+    const { name } = resolveProject(opts.project);
+    const month = opts.month || currentMonth();
+    const entries = log.listLog(name, month);
+    if (entries.length === 0) {
+      console.log(`[workspace] No work-log entries for ${month} (project: ${name})`);
+      return;
+    }
+    console.log(`[workspace] Work-log (${name}, ${month}):`);
+    for (const e of entries) {
+      console.log(`  [${e.heading}] ${e.device}`);
+      if (e.done) console.log(`      Done: ${e.done}`);
+      if (e.next) console.log(`      Next: ${e.next}`);
+      if (e.notes) console.log(`      Notes: ${e.notes}`);
+    }
+  });
+
+// ---- project ----
+const projectCmd = program.command('project').description('Manage projects (init/list/status)');
+
+projectCmd.command('init')
+  .description('Create a new project')
+  .requiredOption('--name <kebab>', 'project name (kebab-case)')
+  .option('--desc <text>', 'project description')
+  .action(async (opts) => {
+    const res = project.initProject({ name: opts.name, desc: opts.desc });
+    if (res.created) console.log(`[workspace] Project created: ${res.name} (${projectDir(res.name)})`);
+    else {
+      console.error(`[workspace] ${res.reason}`);
+      process.exitCode = 1;
+    }
+  });
+
+projectCmd.command('list')
+  .description('List projects')
+  .action(async () => {
+    const projects = project.listAllProjects();
+    if (projects.length === 0) {
+      console.log('[workspace] No projects found.');
+      return;
+    }
+    console.log('[workspace] Projects:');
+    projects.forEach((p) => {
+      const st = project.getStatus(p);
+      console.log(`  ${p} (${st ? st.status : '?'})`);
+    });
+  });
+
+projectCmd.command('status')
+  .description('Show or set project status')
+  .option('--name <kebab>', 'project name (default: guided list)')
+  .option('--set <Active|Satisfied|Done>', 'set status')
+  .action(async (opts) => {
+    const { name } = resolveProject(opts.name);
+    if (opts.set) {
+      const res = project.setStatus(name, opts.set);
+      if (res.error) {
+        console.error(`[workspace] ${res.error}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`[workspace] ${name}: status → ${res.status}`);
+      return;
+    }
+    const st = project.getStatus(name);
+    console.log(`[workspace] ${name}: ${st ? st.status : 'Unknown'}`);
+  });
+
+// ---- archive ----
+const archiveCmd = program.command('archive').description('Manually archive month files');
+
+archiveCmd.command('month')
+  .description('Archive month files for a project (default: all older than current month)')
+  .option('--month <YYYY-MM>', 'specific month to archive')
+  .option('--project <name>', 'project name (default: guided list)')
+  .action(async (opts) => {
+    const { name } = resolveProject(opts.project);
+    const res = archive.archiveMonth(name, opts.month);
+    if (res.error) {
+      console.error(`[workspace] ${res.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    if (res.archived.length === 0) {
+      console.log(`[workspace] Nothing to archive (project: ${name})`);
+      return;
+    }
+    for (const m of res.archived) {
+      console.log(`[workspace] Moved ${path.basename(m.from)} to Archived/`);
+    }
+  });
 
 // Show resolved workspace root (runs before preAction hook, so check explicitly)
 program.option('--root', 'print resolved workspace root and exit');

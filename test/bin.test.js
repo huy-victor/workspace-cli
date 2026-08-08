@@ -125,3 +125,84 @@ test('done add creates entry + list shows it', () => {
     assert.match(r.stdout, /all good/);
   } finally { teardown(base); }
 });
+
+test('log add/list roundtrip', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    let r = run(['log', 'add', '--done', 'did stuff', '--next', 'do more', '--project', 'demo'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Log entry added/);
+
+    r = run(['log', 'list', '--project', 'demo'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /did stuff/);
+    assert.match(r.stdout, /do more/);
+  } finally { teardown(base); }
+});
+
+test('log add missing required --done exits with error', () => {
+  const base = setup();
+  try {
+    const r = run(['log', 'add', '--next', 'x', '--project', 'demo'],
+      { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /--done/);
+  } finally { teardown(base); }
+});
+
+test('project init creates scaffold', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    const r = run(['project', 'init', '--name', 'new-proj', '--desc', 'd'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Project created/);
+    assert.ok(fs.existsSync(path.join(base, 'Projects', 'new-proj', 'todo.md')));
+  } finally { teardown(base); }
+});
+
+test('project list + status', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    // demo dir exists from setup but has no project.md; init adds it properly
+    let r = run(['project', 'init', '--name', 'demo', '--desc', 'd'], env);
+    assert.equal(r.status, 1); // already exists (setup created dir) → error
+    assert.match(r.stderr, /already exists/);
+
+    r = run(['project', 'list'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /demo/);
+
+    r = run(['project', 'status', '--name', 'demo'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Unknown/); // no project.md yet
+
+    // write a project.md manually
+    fs.writeFileSync(path.join(base, 'Projects', 'demo', 'project.md'), '# demo\n\n## Status: Active\n');
+    r = run(['project', 'status', '--name', 'demo'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Active/);
+
+    r = run(['project', 'status', '--name', 'demo', '--set', 'Satisfied'], env);
+    assert.equal(r.status, 0);
+    r = run(['project', 'status', '--name', 'demo'], env);
+    assert.match(r.stdout, /Satisfied/);
+  } finally { teardown(base); }
+});
+
+test('archive month moves older files', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    // create an old done file manually
+    const proj = path.join(base, 'Projects', 'demo');
+    fs.mkdirSync(path.join(proj, 'Archived'), { recursive: true });
+    fs.writeFileSync(path.join(proj, '2026-06-done.md'), 'x');
+    const r = run(['archive', 'month', '--project', 'demo'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Moved 2026-06-done.md/);
+    assert.ok(fs.existsSync(path.join(proj, 'Archived', '2026-06-done.md')));
+  } finally { teardown(base); }
+});
