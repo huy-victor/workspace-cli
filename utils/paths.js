@@ -1,0 +1,86 @@
+// utils/paths.js — Workspace root + project path resolution
+// Design: no CWD auto-detect. `--project` if given, else guided list.
+// Workspace root: WORKSPACE_ROOT env, fallback P:\Experiment-Zone
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const DEFAULT_WORKSPACE_ROOT = 'P:\\Experiment-Zone';
+
+export function workspaceRoot() {
+  return process.env.WORKSPACE_ROOT || DEFAULT_WORKSPACE_ROOT;
+}
+
+export function projectsDir() {
+  return path.join(workspaceRoot(), 'Projects');
+}
+
+export function projectDir(name) {
+  return path.join(projectsDir(), name);
+}
+
+// List project folder names directly under Projects/. Only dirs.
+export function listProjects() {
+  const dir = projectsDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
+}
+
+export function projectExists(name) {
+  return fs.existsSync(projectDir(name));
+}
+
+// Name must be kebab-case: lowercase letters, digits, single hyphens between.
+export function isValidProjectName(name) {
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name);
+}
+
+// Project-level files
+export function todoPath(name) {
+  return path.join(projectDir(name), 'todo.md');
+}
+
+export function projectMetaPath(name) {
+  return path.join(projectDir(name), 'project.md');
+}
+
+// Month files live at project root; archived under Archived/
+export function monthFileName(prefix, month) {
+  return `${month}-${prefix}.md`; // e.g. 2026-07-done.md
+}
+
+export function monthFileInRoot(name, prefix, month) {
+  return path.join(projectDir(name), monthFileName(prefix, month));
+}
+
+export function archivedDir(name) {
+  return path.join(projectDir(name), 'Archived');
+}
+
+export function monthFileArchived(name, prefix, month) {
+  return path.join(archivedDir(name), monthFileName(prefix, month));
+}
+
+// Move month files older than current month into Archived/ (lazy auto-archive).
+// Returns list of moved {from, to}.
+export function autoArchive(projectName, prefix, currentMonth) {
+  const dir = projectDir(projectName);
+  if (!fs.existsSync(dir)) return [];
+  const archived = archivedDir(projectName);
+  fs.mkdirSync(archived, { recursive: true });
+  const moved = [];
+  const re = new RegExp(`^(\\d{4}-\\d{2})-${prefix}\\.md$`);
+  for (const f of fs.readdirSync(dir)) {
+    const m = f.match(re);
+    if (!m) continue;
+    if (m[1] >= currentMonth) continue; // same or future month: leave
+    const from = path.join(dir, f);
+    const to = path.join(archived, f);
+    fs.renameSync(from, to);
+    moved.push({ from, to });
+  }
+  return moved;
+}

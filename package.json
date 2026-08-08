@@ -1,0 +1,22 @@
+{
+  "name": "workspace-cli",
+  "version": "0.1.0",
+  "description": "CLI to manage workspace docs (todo/done/log) with guided-form",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bin": {
+    "workspace": "bin/workspace.js"
+  },
+  "dependencies": {
+    "commander": "^15.0.0"
+  }
+}
