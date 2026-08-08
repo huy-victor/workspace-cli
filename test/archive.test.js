@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { archiveMonth } from '../utils/archive.js';
+import { archiveMonth, archiveAll } from '../utils/archive.js';
 import { currentMonth } from '../utils/date.js';
 
 function monthOffset(n) {
@@ -86,5 +86,27 @@ test('archiveMonth is idempotent (does not clobber existing archive)', () => {
     const res = archiveMonth('demo', m1);
     assert.equal(res.archived.length, 0); // already archived → skipped
     assert.equal(fs.readFileSync(path.join(proj, 'Archived', `${m1}-done.md`), 'utf8'), 'existing');
+  } finally { teardown(base); }
+});
+
+test('archiveAll scans every project', () => {
+  const { base, proj } = setup();
+  try {
+    // add a second project
+    const proj2 = path.join(base, 'Projects', 'other');
+    fs.mkdirSync(path.join(proj2, 'Archived'), { recursive: true });
+    const m1 = monthOffset(3);
+    fs.writeFileSync(path.join(proj, `${m1}-done.md`), 'a'); // demo: old file
+    fs.writeFileSync(path.join(proj2, `${m1}-work-log.md`), 'b'); // other: old file
+    const { results } = archiveAll();
+    // results has entries for all projects (demo + other); both archived old files
+    const demoRes = results.find((r) => r.project === 'demo');
+    const otherRes = results.find((r) => r.project === 'other');
+    assert.ok(demoRes, 'demo in results');
+    assert.ok(otherRes, 'other in results');
+    assert.equal(demoRes.archived.length, 1);
+    assert.equal(otherRes.archived.length, 1);
+    assert.ok(fs.existsSync(path.join(proj, 'Archived', `${m1}-done.md`)));
+    assert.ok(fs.existsSync(path.join(proj2, 'Archived', `${m1}-work-log.md`)));
   } finally { teardown(base); }
 });

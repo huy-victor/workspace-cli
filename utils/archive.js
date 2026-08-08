@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  projectDir, projectExists, archivedDir, monthFileName,
+  projectDir, projectExists, archivedDir, monthFileName, listProjects,
 } from './paths.js';
 import { currentMonth, isValidMonth } from './date.js';
 
@@ -43,4 +43,16 @@ export function archiveMonth(projectName, month) {
     }
   }
   return { archived: moved, month: month || 'all-older' };
+}
+
+// Archive month files for ALL projects. Returns per-project results.
+// archiveAll() — each project's older-than-current month files move to Archived/.
+// Returns { results: [{ project, archived: [...] }] }
+export function archiveAll() {
+  const results = [];
+  for (const name of listProjects()) {
+    const res = archiveMonth(name);
+    results.push({ project: name, archived: res.archived });
+  }
+  return { results };
 }

@@ -240,6 +240,24 @@ archiveCmd.command('month')
     }
   });
 
+archiveCmd.command('all')
+  .description('Archive month files for ALL projects (older than current month)')
+  .action(async () => {
+    const { results } = archive.archiveAll();
+    let total = 0;
+    for (const r of results) {
+      if (r.archived.length === 0) continue;
+      total += r.archived.length;
+      console.log(`[workspace] ${r.project}:`);
+      for (const m of r.archived) {
+        console.log(`  Moved ${path.basename(m.from)} to Archived/`);
+      }
+    }
+    console.log(total === 0
+      ? '[workspace] Nothing to archive across all projects.'
+      : `[workspace] Archived ${total} file(s) across ${results.filter((r) => r.archived.length > 0).length} project(s).`);
+  });
+
 // Show resolved workspace root (runs before preAction hook, so check explicitly)
 program.option('--root', 'print resolved workspace root and exit');
 program.on('option:root', () => {
