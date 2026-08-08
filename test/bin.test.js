@@ -41,6 +41,20 @@ test('unknown device → exit 1 with clear message', () => {
   assert.match(r.stderr, /Cannot detect device/);
 });
 
+test('WORKSPACE_DEVICE override allows non-listed machine', () => {
+  const r = run(['todo'], { COMPUTERNAME: 'SOMETHING', WORKSPACE_DEVICE: 'VICTORHUYPC' });
+  // passes device check; fails on unimplemented phase
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Phase 3\/4 commands not implemented/);
+  assert.equal(r.stderr.includes('Cannot detect device'), false);
+});
+
+test('missing workspace root → exit 1 with clear message', () => {
+  const r = run(['todo'], { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: 'C:\\does-not-exist' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Workspace root not found/);
+});
+
 test('unimplemented command exits 1 with phase message', () => {
   const r = run(['todo'], { COMPUTERNAME: 'VICTORHUYPC' });
   assert.equal(r.status, 1);

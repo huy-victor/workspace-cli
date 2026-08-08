@@ -80,8 +80,11 @@ test('ensureDatedHeadingAndAppend: same minute appends under heading', () => {
   const c = fs.readFileSync(f, 'utf8');
   // exactly one heading
   assert.equal((c.match(/^## \[2026-07-04 10:00\]$/gm) || []).length, 1);
-  assert.match(c, /- \[x\] A/);
-  assert.match(c, /- \[x\] B/);
+  // append order preserved: A then B under the heading
+  const block = c.match(/## \[2026-07-04 10:00\]\n([\s\S]*?)(?=\n## \[|\s*$)/)[1];
+  const idxA = block.indexOf('- [x] A');
+  const idxB = block.indexOf('- [x] B');
+  assert.ok(idxA >= 0 && idxB > idxA, 'entries must be appended in order (A then B)');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -5,7 +5,7 @@
 
 import { Command } from 'commander';
 import { device } from '../utils/device.js';
-import { workspaceRoot } from '../utils/paths.js';
+import { workspaceRoot, checkWorkspaceRoot } from '../utils/paths.js';
 
 const program = new Command();
 
@@ -13,6 +13,19 @@ program
   .name('workspace')
   .description('Manage workspace docs (todo/done/log) with guided-form conventions')
   .version('0.1.0');
+
+// Fail fast: device must be known (guided form requires it) and workspace root must exist.
+program.hook('preAction', () => {
+  if (device() === 'UNKNOWN') {
+    console.error('[workspace] Cannot detect device. Set COMPUTERNAME or WORKSPACE_DEVICE.');
+    process.exit(1);
+  }
+  const rootErr = checkWorkspaceRoot();
+  if (rootErr) {
+    console.error(`[workspace] ${rootErr}`);
+    process.exit(1);
+  }
+});
 
 // Placeholder subcommands — implemented in Phase 3/4.
 const phases = () => {
@@ -25,16 +38,6 @@ program.command('done').description('done add/list (Phase 3)').action(phases);
 program.command('log').description('log add/list (Phase 4)').action(phases);
 program.command('project').description('project init/list/status (Phase 4)').action(phases);
 program.command('archive').description('archive month (Phase 4)').action(phases);
-
-// Fail fast if device not known — guided form requires it.
-program.hook('preAction', () => {
-  if (device() === 'UNKNOWN') {
-    console.error('[workspace] Cannot detect device (COMPUTERNAME missing/unknown).');
-    process.exitCode = 1;
-    program.exitOverride?.();
-    throw new Error('unknown device');
-  }
-});
 
 // Show resolved workspace root for debugging
 program.option('--root', 'print resolved workspace root and exit');

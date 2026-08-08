@@ -11,6 +11,15 @@ export function workspaceRoot() {
   return process.env.WORKSPACE_ROOT || DEFAULT_WORKSPACE_ROOT;
 }
 
+// Validate the workspace root exists so writes don't throw raw ENOENT.
+// Returns error string or null.
+export function checkWorkspaceRoot() {
+  if (!fs.existsSync(workspaceRoot())) {
+    return `Workspace root not found: ${workspaceRoot()} (set WORKSPACE_ROOT or fix the default)`;
+  }
+  return null;
+}
+
 export function projectsDir() {
   return path.join(workspaceRoot(), 'Projects');
 }
@@ -72,7 +81,7 @@ export function autoArchive(projectName, prefix, currentMonth) {
   const archived = archivedDir(projectName);
   fs.mkdirSync(archived, { recursive: true });
   const moved = [];
-  const re = new RegExp(`^(\\d{4}-\\d{2})-${prefix}\\.md$`);
+  const re = new RegExp(`^(\\d{4}-\\d{2})-${escapeRe(prefix)}\\.md$`);
   for (const f of fs.readdirSync(dir)) {
     const m = f.match(re);
     if (!m) continue;
@@ -83,4 +92,9 @@ export function autoArchive(projectName, prefix, currentMonth) {
     moved.push({ from, to });
   }
   return moved;
+}
+
+// Escape regex special chars for safe interpolation
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

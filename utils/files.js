@@ -27,15 +27,13 @@ export function appendText(filePath, text) {
 // Returns { heading: string, created: boolean }.
 export function ensureDatedHeadingAndAppend(filePath, heading, entryLines) {
   const content = readFile(filePath) || '';
-  const existing = new RegExp(`^## \\[${heading}\\]\\s*$`, 'm');
-  if (existing.test(content)) {
-    // append under existing heading
-    let updated = content.replace(
-      existing,
-      (match) => `${match}\n${entryLines.join('\n')}`
-    );
-    // if heading was last line (no trailing newline), ensure newline before next section
-    if (!updated.endsWith('\n')) updated += '\n';
+  const blockRe = new RegExp(`## \\[${escapeRe(heading)}\\]\\s*\\n([\\s\\S]*?)(?=\\n## \\[|\\s*$)`, 'm');
+  const existing = blockRe.exec(content);
+  if (existing) {
+    // append under existing heading block: insert after the block's content
+    const insertAt = existing.index + existing[0].length;
+    const entryBlock = `${entryLines.join('\n')}\n`;
+    const updated = content.slice(0, insertAt) + entryBlock + content.slice(insertAt);
     fs.writeFileSync(filePath, updated);
     return { heading, created: false };
   }
@@ -44,4 +42,9 @@ export function ensureDatedHeadingAndAppend(filePath, heading, entryLines) {
   const block = `${sep}## [${heading}]\n${entryLines.join('\n')}\n`;
   fs.appendFileSync(filePath, block);
   return { heading, created: true };
+}
+
+// Escape regex special chars for safe interpolation
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

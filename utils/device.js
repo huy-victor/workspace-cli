@@ -1,9 +1,10 @@
 // utils/device.js — Device detection from COMPUTERNAME
+// Override: WORKSPACE_DEVICE env (e.g. second machine opt-in without editing source)
 
 const KNOWN = ['VICTORHUYPC', 'VICTORHUYDELL'];
 
 export function deviceName() {
-  return process.env.COMPUTERNAME || 'UNKNOWN';
+  return process.env.WORKSPACE_DEVICE || process.env.COMPUTERNAME || 'UNKNOWN';
 }
 
 // Returns VICTORHUYPC | VICTORHUYDELL | UNKNOWN
