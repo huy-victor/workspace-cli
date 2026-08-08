@@ -91,3 +91,16 @@ test('ensureDatedHeadingAndAppend: same minute appends under heading', () => {
 test('readFile returns null when missing', () => {
   assert.equal(readFile('C:\\definitely\\missing\\file.md'), null);
 });
+
+test('ensureDatedHeadingAndAppend escapes special chars in heading', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-'));
+  const f = path.join(dir, 'done.md');
+  ensureFile(f, '# Done\n');
+  const heading = '2026-07-04 10:00+07:00 (UTC+7)'; // contains + ( ) regex metachars
+  const r = ensureDatedHeadingAndAppend(f, heading, ['- [x] A']);
+  assert.equal(r.created, true);
+  const c = fs.readFileSync(f, 'utf8');
+  assert.match(c, new RegExp(`^## \\[${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]$`, 'm'));
+  assert.match(c, /- \[x\] A/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

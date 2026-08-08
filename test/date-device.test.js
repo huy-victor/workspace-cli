@@ -37,3 +37,16 @@ test('device detection', () => {
   else process.env.COMPUTERNAME = prev;
   assert.equal(deviceName(), prev || 'UNKNOWN');
 });
+
+test('WORKSPACE_DEVICE override bypasses KNOWN allowlist', () => {
+  const prevDevice = process.env.WORKSPACE_DEVICE;
+  const prevComputer = process.env.COMPUTERNAME;
+  process.env.WORKSPACE_DEVICE = 'MY-NEW-MACHINE';
+  process.env.COMPUTERNAME = 'SOMETHING';
+  assert.equal(device(), 'MY-NEW-MACHINE');
+  assert.equal(isKnownDevice(), true);
+  if (prevDevice === undefined) delete process.env.WORKSPACE_DEVICE;
+  else process.env.WORKSPACE_DEVICE = prevDevice;
+  if (prevComputer === undefined) delete process.env.COMPUTERNAME;
+  else process.env.COMPUTERNAME = prevComputer;
+});
