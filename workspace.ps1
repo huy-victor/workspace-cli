@@ -190,16 +190,37 @@ function Start-Action {
   Clear-Host
 }
 
+# Read a line from the console, char by char.
+# ESC → returns $null (cancel). Enter → returns typed text. Backspace supported.
 function Read-Line {
   param([string]$Prompt)
   Write-Host $Prompt -NoNewline
-  return [Console]::ReadLine()
+  $buf = ''
+  while ($true) {
+    $key = [Console]::ReadKey($true)
+    if ($key.Key -eq [ConsoleKey]::Escape) {
+      Write-Host ''
+      return $null   # cancelled
+    } elseif ($key.Key -eq [ConsoleKey]::Enter) {
+      Write-Host ''
+      return $buf
+    } elseif ($key.Key -eq [ConsoleKey]::Backspace) {
+      if ($buf.Length -gt 0) {
+        $buf = $buf.Substring(0, $buf.Length - 1)
+        Write-Host "`b `b" -NoNewline
+      }
+    } elseif (-not [char]::IsControl($key.KeyChar)) {
+      $buf += $key.KeyChar
+      Write-Host $key.KeyChar -NoNewline
+    }
+  }
 }
 
 function Do-TodoAdd {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $task = Read-Line 'Nhập todo: '
+  if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'add', $task, '--project', $script:Project)
   Pause-Menu
@@ -209,6 +230,7 @@ function Do-TodoComplete {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $task = Read-Line 'Nhập todo cần hoàn thành: '
+  if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'complete', $task, '--project', $script:Project)
   Pause-Menu
@@ -218,6 +240,7 @@ function Do-TodoRemove {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $task = Read-Line 'Nhập todo cần xóa: '
+  if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'remove', $task, '--project', $script:Project)
   Pause-Menu
@@ -234,10 +257,14 @@ function Do-DoneAdd {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $task = Read-Line 'Nhập task đã xong: '
+  if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   $goal = Read-Line 'Goal [bỏ trống nếu không có]: '
+  if ($null -eq $goal) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $result = Read-Line 'Final result [bỏ trống]: '
+  if ($null -eq $result) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $verify = Read-Line 'Verification [bỏ trống]: '
+  if ($null -eq $verify) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $cliArgs = @('done', 'add', $task, '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($goal)) { $cliArgs += @('--goal', $goal) }
   if (-not [string]::IsNullOrWhiteSpace($result)) { $cliArgs += @('--result', $result) }
@@ -250,6 +277,7 @@ function Do-DoneList {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
+  if ($null -eq $month) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $args = @('done', 'list', '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
   Invoke-Cli $args
@@ -260,10 +288,13 @@ function Do-LogAdd {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $done = Read-Line 'Đã làm gì xong: '
+  if ($null -eq $done) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($done)) { return }
   $next = Read-Line 'Sắp làm gì tiếp: '
+  if ($null -eq $next) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($next)) { return }
   $notes = Read-Line 'Ghi chú [bỏ trống]: '
+  if ($null -eq $notes) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $args = @('log', 'add', '--done', $done, '--next', $next, '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($notes)) { $args += @('--notes', $notes) }
   Invoke-Cli $args
@@ -274,6 +305,7 @@ function Do-LogList {
   if (-not (Ensure-Project)) { return }
   Start-Action
   $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
+  if ($null -eq $month) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $args = @('log', 'list', '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
   Invoke-Cli $args
@@ -297,8 +329,10 @@ function Do-ProjectList {
 function Do-ProjectInit {
   Start-Action
   $name = Read-Line 'Tên project mới (kebab-case, ví dụ: my-new-proj): '
+  if ($null -eq $name) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($name)) { return }
   $desc = Read-Line 'Mô tả [bỏ trống]: '
+  if ($null -eq $desc) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   $args = @('project', 'init', '--name', $name)
   if (-not [string]::IsNullOrWhiteSpace($desc)) { $args += @('--desc', $desc) }
   Invoke-Cli $args
@@ -308,6 +342,7 @@ function Do-ProjectInit {
 function Do-Archive {
   Start-Action
   $choice = Read-Line 'Archive 1 project (gõ tên) hoặc all: '
+  if ($null -eq $choice) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($choice)) { return }
   if ($choice.Trim() -ieq 'all') {
     Invoke-Cli @('archive', 'all')
@@ -320,7 +355,7 @@ function Do-Archive {
 function Pause-Menu {
   Write-Host ''
   Write-Host 'Nhấn Enter để quay lại menu......' -ForegroundColor DarkGray
-  [Console]::ReadLine() | Out-Null
+  $null = Read-Line ' '   # ESC also returns to menu (Read-Line returns null → ignored)
 }
 
 # ---------- main loop ----------
