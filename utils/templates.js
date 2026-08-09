@@ -5,12 +5,11 @@
 //   work-log: header + "## [YYYY-MM-DD HH:MM]" + Device/Done/Next/Notes
 //   project.md: # Name / ## Status / ## Requirements / ## Description
 
-export const TODO_HEADER = `<!-- Keep this file clean, active, and short. When Bơ tell you things about to-do, it mean this file. Update status to in_progress here. Move to done.md when finished. -->`;
+export const TODO_HEADER = '<!-- Managed by workspace CLI. Use `workspace todo add` for new tasks and `workspace done add --from-todo` to record completion. -->';
 
 export const DONE_HEADER = '# Done';
 
-export const WORKLOG_HEADER = `<!-- Chronological summary of each session for the current month.
-Verify the currently active device (VICTORHUYPC or VICTORHUYDELL) and use its report. -->`;
+export const WORKLOG_HEADER = `<!-- Managed by workspace CLI. Timestamps and device detection are automatic. -->`;
 
 // todo.md full skeleton (new file)
 export function todoTemplate(projectName) {

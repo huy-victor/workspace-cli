@@ -2,7 +2,6 @@
 // todo.md format: header comment + "- [ ] Task" / "- [x] Task"
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { todoPath } from './paths.js';
 import { TODO_HEADER, todoTemplate } from './templates.js';
 import { readFile, ensureFile } from './files.js';
@@ -24,30 +23,34 @@ export function parseTodo(content) {
   return tasks;
 }
 
-// Rebuild todo.md body from tasks (preserve header/comment lines before first task).
-function writeTasks(projectName, content, tasks) {
-  const lines = content.split('\n');
-  let cut = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (/^- \[( |x)\] /.test(lines[i])) { cut = i; break; }
-    cut = i + 1;
-  }
-  const header = lines.slice(0, cut).join('\n').replace(/\n+$/, '') + '\n\n';
-  let body = header;
-  for (const t of tasks) body += `- [${t.checked ? 'x' : ' '}] ${t.text}\n`;
-  fs.writeFileSync(todoPath(projectName), body);
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Add a task (unchecked). Returns {added: true, text}
-export function addTask(projectName, taskText) {
+// Add a task (unchecked), optionally at the end of a named ## section.
+// Existing headings and notes are preserved verbatim.
+export function addTask(projectName, taskText, section) {
   const p = ensureTodoFile(projectName);
   const content = readFile(p) || '';
   // reject exact duplicates (case-sensitive)
   if (parseTodo(content).some((t) => t.text === taskText)) {
     return { added: false, duplicate: true, text: taskText };
   }
-  writeTasks(projectName, content, [...parseTodo(content), { checked: false, text: taskText }]);
-  return { added: true, duplicate: false, text: taskText };
+  if (!section) {
+    fs.writeFileSync(p, `${content.replace(/\s*$/, '')}\n\n- [ ] ${taskText}\n`);
+    return { added: true, duplicate: false, text: taskText };
+  }
+  const lines = content.split('\n');
+  const heading = new RegExp(`^##\\s+${escapeRegex(section)}\\s*$`, 'i');
+  const start = lines.findIndex((line) => heading.test(line));
+  if (start === -1) return { added: false, duplicate: false, sectionNotFound: true, text: taskText, section };
+  let end = start + 1;
+  while (end < lines.length && !/^##\s+/.test(lines[end])) end += 1;
+  let insertAt = end;
+  while (insertAt > start + 1 && lines[insertAt - 1] === '') insertAt -= 1;
+  lines.splice(insertAt, end - insertAt, `- [ ] ${taskText}`, '');
+  fs.writeFileSync(p, `${lines.join('\n').replace(/\s*$/, '')}\n`);
+  return { added: true, duplicate: false, text: taskText, section };
 }
 
 // Mark task complete. Matches by exact text (case-insensitive) first occurrence.
@@ -55,24 +58,31 @@ export function addTask(projectName, taskText) {
 export function completeTask(projectName, taskText) {
   const p = ensureTodoFile(projectName);
   const content = readFile(p) || '';
-  const tasks = parseTodo(content);
-  const idx = tasks.findIndex((t) => t.text.toLowerCase() === taskText.toLowerCase());
+  const lines = content.split('\n');
+  const idx = lines.findIndex((line) => {
+    const m = line.match(/^- \[( |x)\] (.+)$/);
+    return m && m[2].toLowerCase() === taskText.toLowerCase();
+  });
   if (idx === -1) return { found: false };
-  tasks[idx].checked = true;
-  writeTasks(projectName, content, tasks);
-  return { found: true, task: tasks[idx] };
+  const text = lines[idx].replace(/^- \[( |x)\] /, '');
+  lines[idx] = `- [x] ${text}`;
+  fs.writeFileSync(p, lines.join('\n'));
+  return { found: true, task: { checked: true, text } };
 }
 
 // Remove a task (exact case-insensitive match). Returns {found, task}
 export function removeTask(projectName, taskText) {
   const p = ensureTodoFile(projectName);
   const content = readFile(p) || '';
-  const tasks = parseTodo(content);
-  const idx = tasks.findIndex((t) => t.text.toLowerCase() === taskText.toLowerCase());
+  const lines = content.split('\n');
+  const idx = lines.findIndex((line) => {
+    const m = line.match(/^- \[( |x)\] (.+)$/);
+    return m && m[2].toLowerCase() === taskText.toLowerCase();
+  });
   if (idx === -1) return { found: false };
-  const [removed] = tasks.splice(idx, 1);
-  writeTasks(projectName, content, tasks);
-  return { found: true, task: removed };
+  const [removed] = lines.splice(idx, 1);
+  fs.writeFileSync(p, lines.join('\n'));
+  return { found: true, task: { checked: /^- \[x\]/.test(removed), text: removed.replace(/^- \[( |x)\] /, '') } };
 }
 
 // List tasks. Returns array of {checked, text}

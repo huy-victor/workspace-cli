@@ -46,8 +46,11 @@ export function getStatus(name) {
   const p = projectMetaPath(name);
   if (!fs.existsSync(p)) return { name, status: 'Unknown' };
   const meta = fs.readFileSync(p, 'utf8');
-  const m = meta.match(/^## Status:\s*(.+)$/m);
-  return { name, status: m ? m[1].trim() : 'Unknown' };
+  const canonical = meta.match(/^## Status:\s*(Active|Satisfied|Done)\s*$/m);
+  if (canonical) return { name, status: canonical[1] };
+  // Legacy profiles used a heading followed by the value on the next line.
+  const legacy = meta.match(/^## Status\s*\r?\n\s*(?:\*\*)?(Active|Satisfied|Done)(?:\*\*)?/m);
+  return { name, status: legacy ? legacy[1] : 'Unknown' };
 }
 
 // Set project status. status ∈ {Active, Satisfied, Done}
@@ -60,14 +63,26 @@ export function setStatus(name, status) {
   const p = projectMetaPath(name);
   if (!fs.existsSync(p)) return { error: `No project.md for ${name}. Run 'workspace project init' first.` };
   const meta = fs.readFileSync(p, 'utf8');
-  const updated = meta.replace(/^(## Status:).*$/m, `$1 ${status}`);
-  if (updated === meta) {
-    // no Status line — append it after the title
-    const withStatus = meta.replace(/^(# .+)$/m, `$1\n\n## Status: ${status}`);
-    if (withStatus === meta) return { error: `Cannot add Status to ${name}/project.md (no # title).` };
-    fs.writeFileSync(p, withStatus);
+  let updated = meta;
+  if (/^## Status:/m.test(meta)) {
+    updated = meta.replace(/^## Status:.*$/m, `## Status: ${status}`);
+    // A previous CLI version could add a canonical field beside a legacy one.
+    // Preserve any legacy notes under a distinct heading while removing ambiguity.
+    updated = updated.replace(/^## Status\s*$/gm, '## Status details');
+  } else if (/^## Status\s*$/m.test(meta)) {
+    updated = meta.replace(
+      /^## Status\s*\r?\n\s*(?:\*\*)?(Active|Satisfied|Done)(?:\*\*)?([^\r\n]*)(?:\r?\n|$)/m,
+      (_match, _oldStatus, suffix) => `## Status: ${status}\n${suffix.trim().replace(/^—\s*/, '')}${suffix.trim() ? '\n' : ''}`,
+    );
+    if (updated === meta) {
+      // Keep a non-standard legacy Status section as notes, then add the field.
+      updated = meta.replace(/^## Status\s*$/m, `## Status: ${status}\n\n## Status details`);
+    }
   } else {
-    fs.writeFileSync(p, updated);
+    // no Status line — append it after the title; accept UTF-8 BOM on legacy files.
+    updated = meta.replace(/^(\uFEFF?# .+)$/m, `$1\n\n## Status: ${status}`);
+    if (updated === meta) return { error: `Cannot add Status to ${name}/project.md (no # title).` };
   }
+  fs.writeFileSync(p, updated);
   return { name, status };
 }

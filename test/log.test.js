@@ -25,7 +25,7 @@ test('addLog creates month file with heading + Device/Done/Next', () => {
     assert.equal(res.added, true);
     const p = ensureLogFile('demo');
     const content = fs.readFileSync(p, 'utf8');
-    assert.match(content, /Chronological summary/);
+    assert.match(content, /Timestamps and device detection are automatic/);
     assert.match(content, /# demo Work Log/);
     assert.match(content, new RegExp(`^## \\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\]$`, 'm'));
     assert.match(content, /- \*\*Device:\*\* /);

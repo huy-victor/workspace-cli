@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { addTask, completeTask, removeTask, listTasks, ensureTodoFile } from '../utils/todo.js';
+import { projectDir } from '../utils/paths.js';
 
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-todo-'));
@@ -25,7 +26,7 @@ test('addTask creates todo.md with header + unchecked task', () => {
     const p = ensureTodoFile('demo');
     const content = fs.readFileSync(p, 'utf8');
     assert.match(content, /# demo To-Do/);
-    assert.match(content, /Keep this file clean/);
+    assert.match(content, /Managed by workspace CLI/);
     assert.match(content, /- \[ \] Do something/);
   } finally { teardown(base); }
 });
@@ -38,6 +39,28 @@ test('addTask rejects exact duplicates', () => {
     assert.equal(res.duplicate, true);
     assert.equal(res.added, false);
     assert.equal(listTasks('demo').length, 1);
+  } finally { teardown(base); }
+});
+
+test('addTask inserts into an existing section without rewriting other sections', () => {
+  const base = setup();
+  try {
+    const p = path.join(projectDir('demo'), 'todo.md');
+    fs.writeFileSync(p, '# Demo\n\n## Now\n\n## Later\n\n- [ ] Later task\n');
+    const res = addTask('demo', 'Now task', 'Now');
+    assert.equal(res.added, true);
+    const content = fs.readFileSync(p, 'utf8');
+    assert.match(content, /## Now\n- \[ \] Now task\n\n## Later/);
+    assert.match(content, /- \[ \] Later task/);
+  } finally { teardown(base); }
+});
+
+test('addTask reports a missing requested section without writing', () => {
+  const base = setup();
+  try {
+    const res = addTask('demo', 'Task A', 'Now');
+    assert.equal(res.sectionNotFound, true);
+    assert.deepEqual(listTasks('demo'), []);
   } finally { teardown(base); }
 });
 

@@ -10,11 +10,11 @@ import { readFile, ensureFile, appendText, ensureDatedHeadingAndAppend } from '.
 test('templates produce expected skeletons', () => {
   const todo = todoTemplate('demo');
   assert.match(todo, /^# demo To-Do/);
-  assert.match(todo, /Keep this file clean, active, and short/);
+  assert.match(todo, /Managed by workspace CLI/);
   const done = doneTemplate();
   assert.equal(done.trim(), '# Done');
   const wl = worklogTemplate('demo');
-  assert.match(wl, /Chronological summary/);
+  assert.match(wl, /Timestamps and device detection are automatic/);
   assert.match(wl, /# demo Work Log/);
 });
 

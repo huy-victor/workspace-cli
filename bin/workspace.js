@@ -40,11 +40,13 @@ const todoCmd = program.command('todo').description('Manage todo.md (add/complet
 
 todoCmd.command('add <task>')
   .description('Add a task (unchecked)')
+  .option('--section <heading>', 'add under an existing ## heading')
   .option('--project <name>', 'project name (default: guided list)')
   .action(async (task, opts) => {
     const { name } = resolveProject(opts.project);
-    const res = todo.addTask(name, task);
+    const res = todo.addTask(name, task, opts.section);
     if (res.duplicate) console.log(`[workspace] Todo already exists: "${task}"`);
+    else if (res.sectionNotFound) console.log(`[workspace] Section not found: "${opts.section}" (project: ${name})`);
     else console.log(`[workspace] Added todo: "${task}" (project: ${name})`);
   });
 
