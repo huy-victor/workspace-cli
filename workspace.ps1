@@ -1,0 +1,356 @@
+﻿# workspace.ps1 — Workspace CLI interactive menu (PowerShell)
+# Flow: choose project first (arrow keys ↑↓ or type number), then actions.
+# Project is remembered for the session (no re-ask until "switch project").
+
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+# ---------- config ----------
+# The script lives inside the code repo (workspace-cli/), so $PSScriptRoot
+# locates bin/workspace.js on ANY machine (no hardcoded D:/E: by hostname).
+$Cli = Join-Path $PSScriptRoot 'bin\workspace.js'
+
+$WorkspaceRoot = $env:WORKSPACE_ROOT
+if (-not $WorkspaceRoot) { $WorkspaceRoot = 'P:\Experiment-Zone' }
+
+if (-not (Test-Path $Cli)) {
+  Write-Host "Không tìm thấy CLI tại: $Cli" -ForegroundColor Red
+  Write-Host 'Kiểm tra đường dẫn hoặc chạy trên máy có code.'
+  Read-Host 'Nhấn Enter để thoát'
+  exit 1
+}
+
+# ---------- session state ----------
+$script:Project = $null  # current project for this session
+
+# ---------- helpers ----------
+function Get-Projects {
+  $dir = Join-Path $WorkspaceRoot 'Projects'
+  if (-not (Test-Path $dir)) { return @() }
+  Get-ChildItem -Path $dir -Directory | ForEach-Object { $_.Name } | Sort-Object
+}
+
+function Invoke-Cli {
+  param([string[]]$CliArgs)
+  $env:WORKSPACE_ROOT = $WorkspaceRoot
+  & node $Cli @CliArgs
+  if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+    Write-Host "  (exit code: $LASTEXITCODE)" -ForegroundColor DarkGray
+  }
+}
+
+# ---------- project picker (arrow keys + number) ----------
+# Draw a single list row with/without highlight, at a given console row (absolute).
+function Write-Row {
+  param([int]$Row, [int]$Index, [string]$Text, [switch]$Highlight)
+  $line = "    {0}. {1}" -f $Index, $Text
+  if ($Highlight) { $line = "  > {0}. {1}" -f $Index, $Text }
+  $width = 120
+  try { $width = [Console]::WindowWidth } catch { $width = 120 }
+  $padLen = [Math]::Max(0, $width - 1 - $line.Length)
+  $padded = $line + (' ' * $padLen)
+  try { [Console]::SetCursorPosition(0, $Row) } catch { }
+  if ($Highlight) {
+    Write-Host $padded -BackgroundColor DarkBlue -ForegroundColor White -NoNewline
+  } else {
+    Write-Host $padded -NoNewline
+  }
+}
+
+# Draw the static header (title + hint) once.
+function Write-ListHeader {
+  param([string]$Title)
+  Clear-Host
+  Write-Host ''
+  Write-Host '  =============================================='
+  Write-Host "   $Title"
+  Write-Host '   (dùng mũi tên lên/xuống hoặc gõ số, Enter để chọn)'
+  Write-Host '  =============================================='
+  Write-Host ''
+}
+
+function Select-Project {
+  param([string]$Title = 'Chon project')
+  $projects = Get-Projects
+  if ($projects.Count -eq 0) {
+    Write-Host 'Không có project nào trong Projects/.' -ForegroundColor Yellow
+    return $null
+  }
+  $idx = 0
+  $key = $null
+  # header rows: blank(0) + box(1) + title(2) + hint(3) + box(4) + blank(5)
+  $listStartRow = 6
+  Write-ListHeader -Title $Title
+  for ($i = 0; $i -lt $projects.Count; $i++) {
+    Write-Row -Row ($listStartRow + $i) -Index ($i + 1) -Text $projects[$i] -Highlight:($i -eq $idx)
+  }
+  Write-Host ''
+  Write-Host '  [ESC] thoát'
+  while ($true) {
+    $key = [Console]::ReadKey($true)
+    if ($key.Key -eq [ConsoleKey]::UpArrow) {
+      # unhighlight old, highlight new (redraw only 2 rows → no flicker)
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $projects[$idx]
+      $idx = ($idx - 1 + $projects.Count) % $projects.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $projects[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::DownArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $projects[$idx]
+      $idx = ($idx + 1) % $projects.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $projects[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::Enter) {
+      return $projects[$idx]
+    } elseif ($key.Key -eq [ConsoleKey]::Escape) {
+      return $null
+    } elseif ($key.KeyChar -match '[0-9]') {
+      $n = [int]::Parse($key.KeyChar.ToString())
+      if ($n -ge 1 -and $n -le $projects.Count) {
+        return $projects[$n - 1]
+      }
+    }
+  }
+}
+
+# ---------- main menu ----------
+function Show-MainMenu {
+  $options = @(
+    'Thêm todo',
+    'Hoàn thành todo',
+    'Xóa todo',
+    'Xem todo',
+    'Ghi done',
+    'Xem done',
+    'Ghi work-log',
+    'Xem work-log',
+    'Đổi project',
+    'Tạo project mới',
+    'Archive file tháng cũ',
+    'Thoát'
+  )
+  $idx = 0
+  # header: blank(0) box(1) title(2) May(3) project(4) box(5) blank(6)
+  $listStartRow = 7
+  Clear-Host
+  Write-Host ''
+  Write-Host '  =============================================='
+  Write-Host '    Workspace CLI - Trợ lý tài liệu'
+  Write-Host "    May: $Computer"
+  if ($script:Project) {
+    Write-Host "    Project đang dùng: $($script:Project)" -ForegroundColor Green
+  } else {
+    Write-Host '    Project: (chưa chọn)' -ForegroundColor Yellow
+  }
+  Write-Host '  =============================================='
+  Write-Host ''
+  for ($i = 0; $i -lt $options.Count; $i++) {
+    Write-Row -Row ($listStartRow + $i) -Index ($i + 1) -Text $options[$i] -Highlight:($i -eq $idx)
+  }
+  Write-Host ''
+  Write-Host '  [ESC] thoát  |  [Enter] chọn  |  mũi tên lên/xuống'
+
+  while ($true) {
+    $key = [Console]::ReadKey($true)
+    if ($key.Key -eq [ConsoleKey]::UpArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $options[$idx]
+      $idx = ($idx - 1 + $options.Count) % $options.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $options[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::DownArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $options[$idx]
+      $idx = ($idx + 1) % $options.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $options[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::Enter) {
+      return ($idx + 1)
+    } elseif ($key.Key -eq [ConsoleKey]::Escape) {
+      return $options.Count  # Thoát
+    } elseif ($key.KeyChar -match '[0-9]') {
+      $n = [int]::Parse($key.KeyChar.ToString())
+      if ($n -ge 1 -and $n -le $options.Count) {
+        return $n
+      }
+    }
+  }
+}
+
+# Ensure a project is selected; if none, prompt.
+function Ensure-Project {
+  if ($script:Project) { return $true }
+  $script:Project = Select-Project -Title 'Chọn project để bắt đầu'
+  if (-not $script:Project) { return $false }
+  Write-Host "Đã chọn project: $($script:Project)" -ForegroundColor Green
+  Start-Sleep -Milliseconds 400
+  return $true
+}
+
+# ---------- function dispatch (defined in workspace-functions.ps1) ----------
+# The action handlers are injected via dot-sourcing. Placeholder overridden below.
+
+# ---------- action handlers ----------
+function Read-Line {
+  param([string]$Prompt)
+  Write-Host $Prompt -NoNewline
+  return [Console]::ReadLine()
+}
+
+function Do-TodoAdd {
+  if (-not (Ensure-Project)) { return }
+  $task = Read-Line 'Nhập todo: '
+  if ([string]::IsNullOrWhiteSpace($task)) { return }
+  Invoke-Cli @('todo', 'add', $task, '--project', $script:Project)
+  Pause-Menu
+}
+
+function Do-TodoComplete {
+  if (-not (Ensure-Project)) { return }
+  $task = Read-Line 'Nhập todo cần hoàn thành: '
+  if ([string]::IsNullOrWhiteSpace($task)) { return }
+  Invoke-Cli @('todo', 'complete', $task, '--project', $script:Project)
+  Pause-Menu
+}
+
+function Do-TodoRemove {
+  if (-not (Ensure-Project)) { return }
+  $task = Read-Line 'Nhập todo cần xóa: '
+  if ([string]::IsNullOrWhiteSpace($task)) { return }
+  Invoke-Cli @('todo', 'remove', $task, '--project', $script:Project)
+  Pause-Menu
+}
+
+function Do-TodoList {
+  if (-not (Ensure-Project)) { return }
+  Invoke-Cli @('todo', 'list', '--project', $script:Project)
+  Pause-Menu
+}
+
+function Do-DoneAdd {
+  if (-not (Ensure-Project)) { return }
+  $task = Read-Line 'Nhập task đã xong: '
+  if ([string]::IsNullOrWhiteSpace($task)) { return }
+  $goal = Read-Line 'Goal [bỏ trống nếu không có]: '
+  $result = Read-Line 'Final result [bỏ trống]: '
+  $verify = Read-Line 'Verification [bỏ trống]: '
+  $cliArgs = @('done', 'add', $task, '--project', $script:Project)
+  if (-not [string]::IsNullOrWhiteSpace($goal)) { $cliArgs += @('--goal', $goal) }
+  if (-not [string]::IsNullOrWhiteSpace($result)) { $cliArgs += @('--result', $result) }
+  if (-not [string]::IsNullOrWhiteSpace($verify)) { $cliArgs += @('--verification', $verify) }
+  Invoke-Cli $cliArgs
+  Pause-Menu
+}
+
+function Do-DoneList {
+  if (-not (Ensure-Project)) { return }
+  $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
+  $args = @('done', 'list', '--project', $script:Project)
+  if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
+  Invoke-Cli $args
+  Pause-Menu
+}
+
+function Do-LogAdd {
+  if (-not (Ensure-Project)) { return }
+  $done = Read-Line 'Đã làm gì xong: '
+  if ([string]::IsNullOrWhiteSpace($done)) { return }
+  $next = Read-Line 'Sắp làm gì tiếp: '
+  if ([string]::IsNullOrWhiteSpace($next)) { return }
+  $notes = Read-Line 'Ghi chú [bỏ trống]: '
+  $args = @('log', 'add', '--done', $done, '--next', $next, '--project', $script:Project)
+  if (-not [string]::IsNullOrWhiteSpace($notes)) { $args += @('--notes', $notes) }
+  Invoke-Cli $args
+  Pause-Menu
+}
+
+function Do-LogList {
+  if (-not (Ensure-Project)) { return }
+  $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
+  $args = @('log', 'list', '--project', $script:Project)
+  if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
+  Invoke-Cli $args
+  Pause-Menu
+}
+
+function Do-SwitchProject {
+  $script:Project = Select-Project -Title 'Chọn project khác'
+  if ($script:Project) {
+    Write-Host "Đã đổi sang project: $($script:Project)" -ForegroundColor Green
+    Start-Sleep -Milliseconds 400
+  }
+}
+
+function Do-ProjectList {
+  Invoke-Cli @('project', 'list')
+  Pause-Menu
+}
+
+function Do-ProjectInit {
+  $name = Read-Line 'Tên project mới (kebab-case, ví dụ: my-new-proj): '
+  if ([string]::IsNullOrWhiteSpace($name)) { return }
+  $desc = Read-Line 'Mô tả [bỏ trống]: '
+  $args = @('project', 'init', '--name', $name)
+  if (-not [string]::IsNullOrWhiteSpace($desc)) { $args += @('--desc', $desc) }
+  Invoke-Cli $args
+  Pause-Menu
+}
+
+function Do-Archive {
+  $choice = Read-Line 'Archive 1 project (gõ tên) hoặc all: '
+  if ([string]::IsNullOrWhiteSpace($choice)) { return }
+  if ($choice.Trim() -ieq 'all') {
+    Invoke-Cli @('archive', 'all')
+  } else {
+    Invoke-Cli @('archive', 'month', '--project', $choice.Trim())
+  }
+  Pause-Menu
+}
+
+function Pause-Menu {
+  Write-Host ''
+  Write-Host 'Nhấn Enter để quay lại menu......' -ForegroundColor DarkGray
+  [Console]::ReadLine() | Out-Null
+}
+
+# ---------- main loop ----------
+# Direct mode: workspace.ps1 <cmd> <args...> → run once and exit.
+# Test mode: workspace.ps1 -TestOnly → load functions without entering menu (for unit checks).
+$scriptArgs = @()
+if ($args.Count -gt 0 -and $args[0] -eq 'TESTONLY') {
+  # just load; caller dot-sources
+} else {
+  $scriptArgs = $args
+}
+function Main {
+  if ($scriptArgs.Count -gt 0) {
+    Invoke-Cli $scriptArgs
+    exit $LASTEXITCODE
+  }
+
+  # Choose project FIRST (required for todo/done/log).
+  # ESC at this screen → exit entirely.
+  $script:Project = Select-Project -Title 'Chọn project để bắt đầu'
+  if (-not $script:Project) {
+    Write-Host 'Chưa chọn project. Tạm biệt!' -ForegroundColor Yellow
+    exit 0
+  }
+  Write-Host "Đã chọn project: $($script:Project)" -ForegroundColor Green
+  Start-Sleep -Milliseconds 500
+
+  while ($true) {
+    $choice = Show-MainMenu
+    switch ($choice) {
+      1 { Do-TodoAdd }
+      2 { Do-TodoComplete }
+      3 { Do-TodoRemove }
+      4 { Do-TodoList }
+      5 { Do-DoneAdd }
+      6 { Do-DoneList }
+      7 { Do-LogAdd }
+      8 { Do-LogList }
+      9 { Do-SwitchProject }
+      10 { Do-ProjectInit }
+      11 { Do-Archive }
+      12 { Write-Host 'Tạm biệt!'; break }
+    }
+  }
+}
+
+if (-not ($args.Count -gt 0 -and $args[0] -eq 'TESTONLY')) {
+  Main
+}
+
