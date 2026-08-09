@@ -111,11 +111,64 @@ function Select-Project {
   }
 }
 
+# ---------- todo picker (arrow keys + number, like project picker) ----------
+# Only unfinished tasks ([ ]) are shown; a finished task needs no re-complete.
+function Get-TodoItems {
+  param([string]$ProjectName)
+  $env:WORKSPACE_ROOT = $WorkspaceRoot
+  $out = & node $Cli @('todo', 'list', '--project', $ProjectName) 2>&1
+  $items = @()
+  foreach ($line in $out) {
+    if ($line -match '^  \[ \] (.*)$') { $items += $Matches[1].TrimEnd() }
+  }
+  return $items
+}
+
+function Select-Todo {
+  param([string]$ProjectName, [string]$Title = 'Chọn todo')
+  $items = Get-TodoItems -ProjectName $ProjectName
+  if ($items.Count -eq 0) {
+    Write-Host 'Không có todo nào đang chờ.' -ForegroundColor Yellow
+    return $null
+  }
+  $idx = 0
+  $key = $null
+  # header rows: blank(0) + box(1) + title(2) + hint(3) + box(4) + blank(5)
+  $listStartRow = 6
+  Write-ListHeader -Title $Title
+  for ($i = 0; $i -lt $items.Count; $i++) {
+    Write-Row -Row ($listStartRow + $i) -Index ($i + 1) -Text $items[$i] -Highlight:($i -eq $idx)
+  }
+  Write-Host ''
+  Write-Host '  [ESC] hủy'
+  while ($true) {
+    $key = [Console]::ReadKey($true)
+    if ($key.Key -eq [ConsoleKey]::UpArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx]
+      $idx = ($idx - 1 + $items.Count) % $items.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::DownArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx]
+      $idx = ($idx + 1) % $items.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::Enter) {
+      return $items[$idx]
+    } elseif ($key.Key -eq [ConsoleKey]::Escape) {
+      return $null
+    } elseif ($key.KeyChar -match '[0-9]') {
+      $n = [int]::Parse($key.KeyChar.ToString())
+      if ($n -ge 1 -and $n -le $items.Count) {
+        return $items[$n - 1]
+      }
+    }
+  }
+}
+
 # ---------- main menu ----------
 function Show-MainMenu {
   $options = @(
     'Thêm todo',
-    'Hoàn thành todo',
+    'Hoàn thành todo (ghi done)',
     'Xóa todo',
     'Xem todo',
     'Ghi done',
@@ -229,10 +282,20 @@ function Do-TodoAdd {
 function Do-TodoComplete {
   if (-not (Ensure-Project)) { return }
   Start-Action
-  $task = Read-Line 'Nhập todo cần hoàn thành: '
+  $task = Select-Todo -ProjectName $script:Project -Title 'Chọn todo đã hoàn thành'
   if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
-  if ([string]::IsNullOrWhiteSpace($task)) { return }
-  Invoke-Cli @('todo', 'complete', $task, '--project', $script:Project)
+  Write-Host "Todo đã chọn: $task" -ForegroundColor Green
+  $goal = Read-Line 'Goal [bỏ trống nếu không có]: '
+  if ($null -eq $goal) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $result = Read-Line 'Final result [bỏ trống]: '
+  if ($null -eq $result) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $verify = Read-Line 'Verification [bỏ trống]: '
+  if ($null -eq $verify) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $cliArgs = @('done', 'add', $task, '--from-todo', '--project', $script:Project)
+  if (-not [string]::IsNullOrWhiteSpace($goal)) { $cliArgs += @('--goal', $goal) }
+  if (-not [string]::IsNullOrWhiteSpace($result)) { $cliArgs += @('--result', $result) }
+  if (-not [string]::IsNullOrWhiteSpace($verify)) { $cliArgs += @('--verification', $verify) }
+  Invoke-Cli $cliArgs
   Pause-Menu
 }
 
