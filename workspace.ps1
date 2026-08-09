@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 # The script lives inside the code repo (workspace-cli/), so $PSScriptRoot
 # locates bin/workspace.js on ANY machine (no hardcoded D:/E: by hostname).
 $Cli = Join-Path $PSScriptRoot 'bin\workspace.js'
+$Computer = $env:COMPUTERNAME
 
 $WorkspaceRoot = $env:WORKSPACE_ROOT
 if (-not $WorkspaceRoot) { $WorkspaceRoot = 'P:\Experiment-Zone' }
@@ -184,6 +185,11 @@ function Ensure-Project {
 # The action handlers are injected via dot-sourcing. Placeholder overridden below.
 
 # ---------- action handlers ----------
+# Start-Action clears the screen so prompts/output don't collide with the menu.
+function Start-Action {
+  Clear-Host
+}
+
 function Read-Line {
   param([string]$Prompt)
   Write-Host $Prompt -NoNewline
@@ -192,6 +198,7 @@ function Read-Line {
 
 function Do-TodoAdd {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $task = Read-Line 'Nhập todo: '
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'add', $task, '--project', $script:Project)
@@ -200,6 +207,7 @@ function Do-TodoAdd {
 
 function Do-TodoComplete {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $task = Read-Line 'Nhập todo cần hoàn thành: '
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'complete', $task, '--project', $script:Project)
@@ -208,6 +216,7 @@ function Do-TodoComplete {
 
 function Do-TodoRemove {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $task = Read-Line 'Nhập todo cần xóa: '
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   Invoke-Cli @('todo', 'remove', $task, '--project', $script:Project)
@@ -216,12 +225,14 @@ function Do-TodoRemove {
 
 function Do-TodoList {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   Invoke-Cli @('todo', 'list', '--project', $script:Project)
   Pause-Menu
 }
 
 function Do-DoneAdd {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $task = Read-Line 'Nhập task đã xong: '
   if ([string]::IsNullOrWhiteSpace($task)) { return }
   $goal = Read-Line 'Goal [bỏ trống nếu không có]: '
@@ -237,6 +248,7 @@ function Do-DoneAdd {
 
 function Do-DoneList {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
   $args = @('done', 'list', '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
@@ -246,6 +258,7 @@ function Do-DoneList {
 
 function Do-LogAdd {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $done = Read-Line 'Đã làm gì xong: '
   if ([string]::IsNullOrWhiteSpace($done)) { return }
   $next = Read-Line 'Sắp làm gì tiếp: '
@@ -259,6 +272,7 @@ function Do-LogAdd {
 
 function Do-LogList {
   if (-not (Ensure-Project)) { return }
+  Start-Action
   $month = Read-Line 'Tháng [bỏ trống = tháng này, định dạng YYYY-MM]: '
   $args = @('log', 'list', '--project', $script:Project)
   if (-not [string]::IsNullOrWhiteSpace($month)) { $args += @('--month', $month) }
@@ -267,6 +281,7 @@ function Do-LogList {
 }
 
 function Do-SwitchProject {
+  Start-Action
   $script:Project = Select-Project -Title 'Chọn project khác'
   if ($script:Project) {
     Write-Host "Đã đổi sang project: $($script:Project)" -ForegroundColor Green
@@ -280,6 +295,7 @@ function Do-ProjectList {
 }
 
 function Do-ProjectInit {
+  Start-Action
   $name = Read-Line 'Tên project mới (kebab-case, ví dụ: my-new-proj): '
   if ([string]::IsNullOrWhiteSpace($name)) { return }
   $desc = Read-Line 'Mô tả [bỏ trống]: '
@@ -290,6 +306,7 @@ function Do-ProjectInit {
 }
 
 function Do-Archive {
+  Start-Action
   $choice = Read-Line 'Archive 1 project (gõ tên) hoặc all: '
   if ([string]::IsNullOrWhiteSpace($choice)) { return }
   if ($choice.Trim() -ieq 'all') {
