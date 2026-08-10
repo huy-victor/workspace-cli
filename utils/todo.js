@@ -23,12 +23,22 @@ export function parseTodo(content) {
   return tasks;
 }
 
+// List ## headings (sections) present in the todo file content, in order.
+export function listSections(content) {
+  const sections = [];
+  for (const line of (content || '').split('\n')) {
+    const m = line.match(/^##\s+(.+?)\s*$/);
+    if (m) sections.push(m[1]);
+  }
+  return sections;
+}
+
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Add a task (unchecked), optionally at the end of a named ## section.
-// Existing headings and notes are preserved verbatim.
+// Add a task (unchecked). When `section` names a heading that doesn't exist,
+// the heading is created first (with a blank line) then the task is added under it.
 export function addTask(projectName, taskText, section) {
   const p = ensureTodoFile(projectName);
   const content = readFile(p) || '';
@@ -43,7 +53,13 @@ export function addTask(projectName, taskText, section) {
   const lines = content.split('\n');
   const heading = new RegExp(`^##\\s+${escapeRegex(section)}\\s*$`, 'i');
   const start = lines.findIndex((line) => heading.test(line));
-  if (start === -1) return { added: false, duplicate: false, sectionNotFound: true, text: taskText, section };
+  if (start === -1) {
+    // Section missing → create it at the end, then add the task under it.
+    const trimmed = content.replace(/\s*$/, '');
+    const body = `${trimmed}\n\n## ${section}\n\n- [ ] ${taskText}\n`;
+    fs.writeFileSync(p, body);
+    return { added: true, duplicate: false, sectionCreated: true, text: taskText, section };
+  }
   let end = start + 1;
   while (end < lines.length && !/^##\s+/.test(lines[end])) end += 1;
   let insertAt = end;

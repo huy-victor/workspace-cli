@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { addTask, completeTask, removeTask, listTasks, ensureTodoFile } from '../utils/todo.js';
+import { addTask, completeTask, removeTask, listTasks, ensureTodoFile, listSections } from '../utils/todo.js';
 import { projectDir } from '../utils/paths.js';
 
 function setup() {
@@ -55,12 +55,24 @@ test('addTask inserts into an existing section without rewriting other sections'
   } finally { teardown(base); }
 });
 
-test('addTask reports a missing requested section without writing', () => {
+test('addTask creates a missing requested section and adds the task under it', () => {
   const base = setup();
   try {
     const res = addTask('demo', 'Task A', 'Now');
-    assert.equal(res.sectionNotFound, true);
-    assert.deepEqual(listTasks('demo'), []);
+    assert.equal(res.added, true);
+    assert.equal(res.sectionCreated, true);
+    const content = fs.readFileSync(ensureTodoFile('demo'), 'utf8');
+    assert.match(content, /## Now\n\n- \[ \] Task A/);
+  } finally { teardown(base); }
+});
+
+test('listSections returns ## headings in order', () => {
+  const base = setup();
+  try {
+    const content = '# Demo\n\n## Now\n\n## Later\n\n- [ ] x\n';
+    assert.deepEqual(listSections(content), ['Now', 'Later']);
+    assert.deepEqual(listSections(''), []);
+    assert.deepEqual(listSections('# no subsections\n- [ ] x'), []);
   } finally { teardown(base); }
 });
 

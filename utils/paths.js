@@ -24,6 +24,15 @@ export function projectsDir() {
   return path.join(workspaceRoot(), 'Projects');
 }
 
+export function lessonsDir() {
+  return path.join(workspaceRoot(), 'Lessons');
+}
+
+// Lesson file path by kebab-case slug (no .md suffix)
+export function lessonPath(slug) {
+  return path.join(lessonsDir(), `${slug}.md`);
+}
+
 export function projectDir(name) {
   return path.join(projectsDir(), name);
 }
@@ -40,6 +49,16 @@ export function listProjects() {
 
 export function projectExists(name) {
   return fs.existsSync(projectDir(name));
+}
+
+// List lesson .md files in Lessons/ (excludes instruction.md). Returns slugs.
+export function listLessons() {
+  const dir = lessonsDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((f) => f.endsWith('.md') && f.toLowerCase() !== 'instruction.md')
+    .map((f) => f.replace(/\.md$/, ''))
+    .sort();
 }
 
 // Name must be kebab-case: lowercase letters, digits, single hyphens between.

@@ -4,16 +4,19 @@
 // only asks the AI for authored content. Design locked in project.md.
 
 import { Command } from 'commander';
+import fs from 'node:fs';
 import path from 'node:path';
 import { device } from '../utils/device.js';
-import { workspaceRoot, checkWorkspaceRoot, projectDir } from '../utils/paths.js';
+import { workspaceRoot, checkWorkspaceRoot, projectDir, todoPath } from '../utils/paths.js';
 import { resolveProject } from '../utils/prompt.js';
 import * as todo from '../utils/todo.js';
 import * as done from '../utils/done.js';
 import * as log from '../utils/log.js';
 import * as project from '../utils/project.js';
 import * as archive from '../utils/archive.js';
+import * as lessons from '../utils/lessons.js';
 import { currentMonth } from '../utils/date.js';
+import { readFile } from '../utils/files.js';
 
 const program = new Command();
 
@@ -36,18 +39,77 @@ program.hook('preAction', () => {
 });
 
 // ---- todo ----
-const todoCmd = program.command('todo').description('Manage todo.md (add/complete/remove/list)');
+const todoCmd = program.command('todo').description('Manage todo.md (add/complete/remove/list/sections)');
+
+// Guided section selection for `todo add`. Only runs when the file has ≥1 ## heading.
+// Returns a section name, a new section name (create), or null for "end of file".
+function promptForSection(name) {
+  const content = readFile(todoPath(name));
+  const sections = todo.listSections(content);
+  if (sections.length === 0) return null; // no sections → append at end, no prompt
+
+  const choices = [...sections, '(new) Create new section', '(none) No section (end of file)'];
+  console.error('\nChoose a section (enter number, default none):');
+  choices.forEach((c, i) => console.error(`  ${i + 1}) ${c}`));
+  console.error('');
+
+  const choice = readStdinLine2();
+  if (choice === null || choice.trim() === '') return null; // none
+  const idx = Number.parseInt(choice.trim(), 10);
+  if (!Number.isInteger(idx) || idx < 1 || idx > choices.length) {
+    throw new Error(`Invalid choice "${choice.trim()}". Pick a number 1-${choices.length}, or empty for no section.`);
+  }
+  if (idx <= sections.length) return sections[idx - 1];
+  if (idx === sections.length + 1) {
+    console.error('Section name: ');
+    const name = readStdinLine2();
+    if (name === null || name.trim() === '') throw new Error('No section name given. Rerun with --section <name>.');
+    return name.trim();
+  }
+  return null; // (none) → end of file
+}
+
+// Read one line from stdin. Returns null on EOF/empty.
+function readStdinLine2() {
+  try {
+    const buf = Buffer.alloc(65536);
+    const bytes = fs.readSync(0, buf, 0, buf.length, null);
+    if (bytes <= 0) return null;
+    return buf.toString('utf8', 0, bytes).split(/\r?\n/)[0].trim();
+  } catch {
+    return null;
+  }
+}
 
 todoCmd.command('add <task>')
   .description('Add a task (unchecked)')
-  .option('--section <heading>', 'add under an existing ## heading')
+  .option('--section <heading>', 'add under a ## section; created automatically if missing')
+  .option('--no-section', 'append at end of file (skip the section picker)')
   .option('--project <name>', 'project name (default: guided list)')
   .action(async (task, opts) => {
     const { name } = resolveProject(opts.project);
-    const res = todo.addTask(name, task, opts.section);
+    let section = opts.section;
+    if (!section && !opts.noSection) {
+      section = promptForSection(name);
+    }
+    const res = todo.addTask(name, task, section);
     if (res.duplicate) console.log(`[workspace] Todo already exists: "${task}"`);
-    else if (res.sectionNotFound) console.log(`[workspace] Section not found: "${opts.section}" (project: ${name})`);
-    else console.log(`[workspace] Added todo: "${task}" (project: ${name})`);
+    else if (res.sectionCreated) console.log(`[workspace] Added todo: "${task}" (project: ${name}, new section: ${section})`);
+    else console.log(`[workspace] Added todo: "${task}" (project: ${name}${section ? `, section: ${section}` : ''})`);
+  });
+
+todoCmd.command('sections')
+  .description('List ## sections in todo.md')
+  .option('--project <name>', 'project name (default: guided list)')
+  .action(async (opts) => {
+    const { name } = resolveProject(opts.project);
+    const sections = todo.listSections(readFile(todoPath(name)));
+    if (sections.length === 0) {
+      console.log('[workspace] No sections in todo.md');
+      return;
+    }
+    console.log(`[workspace] Sections (${name}):`);
+    sections.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
   });
 
 todoCmd.command('complete <task>')
@@ -89,10 +151,10 @@ const doneCmd = program.command('done').description('Manage done log (add/list)'
 
 doneCmd.command('add <task>')
   .description('Add a done entry for a task')
-  .option('--from-todo', 'also mark the task complete in todo.md')
-  .option('--goal <text>', 'goal (optional)')
-  .option('--result <text>', 'final result (optional)')
-  .option('--verification <text>', 'verification (optional)')
+  .option('--from-todo', 'also mark the task [x] in todo.md')
+  .option('--goal <text>', 'written into <YYYY-MM>-done.md with the task (optional)')
+  .option('--result <text>', 'written into <YYYY-MM>-done.md with the task (optional)')
+  .option('--verification <text>', 'written into <YYYY-MM>-done.md with the task (optional)')
   .option('--project <name>', 'project name (default: guided list)')
   .action(async (task, opts) => {
     const { name } = resolveProject(opts.project);
@@ -216,6 +278,63 @@ projectCmd.command('status')
     }
     const st = project.getStatus(name);
     console.log(`[workspace] ${name}: ${st ? st.status : 'Unknown'}`);
+  });
+
+// ---- lesson ----
+const lessonCmd = program.command('lesson').description('Manage workspace Lessons/ (add/list)');
+
+function splitList(v) {
+  if (!v) return [];
+  return v.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+lessonCmd.command('add')
+  .description('Create a lesson file from the standard template (workspace-level)')
+  .requiredOption('--title <text>', 'lesson title; filename is auto-derived as kebab-case')
+  .option('--tags <tags>', 'comma-separated keywords')
+  .option('--context <text>', 'what was being attempted')
+  .option('--symptom <text>', 'what failed; what the user/agent observed')
+  .option('--wrong-assumption <text>', 'assumption that caused the confusion or delay')
+  .option('--root-cause <text>', 'the actual cause of the issue (not the symptom)')
+  .option('--fix <text>', 'what fixed it')
+  .option('--verification <text>', 'how the fix was confirmed')
+  .option('--prevention <text>', 'what future agents should do differently')
+  .option('--debug-checklist <items>', 'comma-separated debugging steps (one "- item" per line)')
+  .option('--related-files <paths>', 'comma-separated related file references')
+  .action(async (opts) => {
+    const res = lessons.addLesson({
+      title: opts.title,
+      tags: opts.tags,
+      context: opts.context,
+      symptom: opts.symptom,
+      wrongAssumption: opts.wrongAssumption,
+      rootCause: opts.rootCause,
+      fix: opts.fix,
+      verification: opts.verification,
+      prevention: opts.prevention,
+      debugChecklist: splitList(opts.debugChecklist),
+      relatedFiles: splitList(opts.relatedFiles),
+    });
+    if (res.created) console.log(`[workspace] Lesson created: ${res.slug}.md`);
+    else {
+      console.error(`[workspace] ${res.reason}`);
+      process.exitCode = 1;
+    }
+  });
+
+lessonCmd.command('list')
+  .description('List lessons in Lessons/ (title + tags)')
+  .action(async () => {
+    const items = lessons.readLessons();
+    if (items.length === 0) {
+      console.log('[workspace] No lessons found.');
+      return;
+    }
+    console.log('[workspace] Lessons:');
+    for (const item of items) {
+      const tagText = item.tags ? ` (${item.tags})` : '';
+      console.log(`  ${item.slug}.md — ${item.title}${tagText}`);
+    }
   });
 
 // ---- archive ----

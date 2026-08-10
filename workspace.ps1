@@ -164,6 +164,58 @@ function Select-Todo {
   }
 }
 
+# ---------- todo section picker (arrow keys + number, like project picker) ----------
+# Reads the ## headings from todo.md. Returns a section name, '__new__' (create),
+# '__none__' (end of file), or $null (ESC cancel). When the file has no sections,
+# returns '__none__' without prompting.
+function Select-TodoSection {
+  param([string]$ProjectName)
+  $env:WORKSPACE_ROOT = $WorkspaceRoot
+  $out = & node $Cli @('todo', 'sections', '--project', $ProjectName) 2>&1
+  $sections = @()
+  foreach ($line in $out) {
+    if ($line -match '^\s+\d+\.\s+(.*)$') { $sections += $Matches[1].TrimEnd() }
+  }
+  if ($sections.Count -eq 0) { return '__none__' }
+
+  $items = @($sections) + @('(mới) Tạo section mới') + @('(cuối) Không section (cuối file)')
+  $idx = 0
+  $key = $null
+  # header rows: blank(0) + box(1) + title(2) + hint(3) + box(4) + blank(5)
+  $listStartRow = 6
+  Write-ListHeader -Title 'Chọn section cho todo'
+  for ($i = 0; $i -lt $items.Count; $i++) {
+    Write-Row -Row ($listStartRow + $i) -Index ($i + 1) -Text $items[$i] -Highlight:($i -eq $idx)
+  }
+  Write-Host ''
+  Write-Host '  [ESC] hủy'
+  while ($true) {
+    $key = [Console]::ReadKey($true)
+    if ($key.Key -eq [ConsoleKey]::UpArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx]
+      $idx = ($idx - 1 + $items.Count) % $items.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::DownArrow) {
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx]
+      $idx = ($idx + 1) % $items.Count
+      Write-Row -Row ($listStartRow + $idx) -Index ($idx + 1) -Text $items[$idx] -Highlight
+    } elseif ($key.Key -eq [ConsoleKey]::Enter) {
+      if ($idx -lt $sections.Count) { return $sections[$idx] }
+      if ($idx -eq $sections.Count) { return '__new__' }
+      return '__none__'
+    } elseif ($key.Key -eq [ConsoleKey]::Escape) {
+      return $null
+    } elseif ($key.KeyChar -match '[0-9]') {
+      $n = [int]::Parse($key.KeyChar.ToString())
+      if ($n -ge 1 -and $n -le $items.Count) {
+        if ($n -le $sections.Count) { return $sections[$n - 1] }
+        if ($n -eq $sections.Count + 1) { return '__new__' }
+        return '__none__'
+      }
+    }
+  }
+}
+
 # ---------- main menu ----------
 function Show-MainMenu {
   $options = @(
@@ -175,6 +227,8 @@ function Show-MainMenu {
     'Xem done',
     'Ghi work-log',
     'Xem work-log',
+    'Ghi lesson',
+    'Xem lesson',
     'Đổi project',
     'Tạo project mới',
     'Archive file tháng cũ',
@@ -275,7 +329,18 @@ function Do-TodoAdd {
   $task = Read-Line 'Nhập todo: '
   if ($null -eq $task) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
   if ([string]::IsNullOrWhiteSpace($task)) { return }
-  Invoke-Cli @('todo', 'add', $task, '--project', $script:Project)
+  $section = Select-TodoSection -ProjectName $script:Project
+  if ($null -eq $section) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  if ($section -eq '__new__') {
+    $newName = Read-Line 'Tên section mới: '
+    if ($null -eq $newName) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+    if ([string]::IsNullOrWhiteSpace($newName)) { return }
+    Invoke-Cli @('todo', 'add', $task, '--section', $newName, '--project', $script:Project)
+  } elseif ($section -eq '__none__') {
+    Invoke-Cli @('todo', 'add', $task, '--no-section', '--project', $script:Project)
+  } else {
+    Invoke-Cli @('todo', 'add', $task, '--section', $section, '--project', $script:Project)
+  }
   Pause-Menu
 }
 
@@ -415,6 +480,53 @@ function Do-Archive {
   Pause-Menu
 }
 
+function Do-LessonAdd {
+  Start-Action
+  $title = Read-Line 'Tên lesson (title): '
+  if ($null -eq $title) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  if ([string]::IsNullOrWhiteSpace($title)) { return }
+  $tags = Read-Line 'Tags (phân tách phẩy) [bỏ trống]: '
+  if ($null -eq $tags) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $context = Read-Line 'Context [bỏ trống]: '
+  if ($null -eq $context) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $symptom = Read-Line 'Symptom [bỏ trống]: '
+  if ($null -eq $symptom) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $wrong = Read-Line 'Wrong Assumption [bỏ trống]: '
+  if ($null -eq $wrong) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $cause = Read-Line 'Root Cause [bỏ trống]: '
+  if ($null -eq $cause) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $fix = Read-Line 'Fix [bỏ trống]: '
+  if ($null -eq $fix) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $verify = Read-Line 'Verification [bỏ trống]: '
+  if ($null -eq $verify) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $prevent = Read-Line 'Prevention [bỏ trống]: '
+  if ($null -eq $prevent) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $checklist = Read-Line 'Debug Checklist (phân tách phẩy) [bỏ trống]: '
+  if ($null -eq $checklist) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+  $related = Read-Line 'Related Files (phân tách phẩy) [bỏ trống]: '
+  if ($null -eq $related) { Write-Host 'Đã hủy.' -ForegroundColor Yellow; return }
+
+  $args = @('lesson', 'add', '--title', $title)
+  if (-not [string]::IsNullOrWhiteSpace($tags)) { $args += @('--tags', $tags) }
+  if (-not [string]::IsNullOrWhiteSpace($context)) { $args += @('--context', $context) }
+  if (-not [string]::IsNullOrWhiteSpace($symptom)) { $args += @('--symptom', $symptom) }
+  if (-not [string]::IsNullOrWhiteSpace($wrong)) { $args += @('--wrong-assumption', $wrong) }
+  if (-not [string]::IsNullOrWhiteSpace($cause)) { $args += @('--root-cause', $cause) }
+  if (-not [string]::IsNullOrWhiteSpace($fix)) { $args += @('--fix', $fix) }
+  if (-not [string]::IsNullOrWhiteSpace($verify)) { $args += @('--verification', $verify) }
+  if (-not [string]::IsNullOrWhiteSpace($prevent)) { $args += @('--prevention', $prevent) }
+  if (-not [string]::IsNullOrWhiteSpace($checklist)) { $args += @('--debug-checklist', $checklist) }
+  if (-not [string]::IsNullOrWhiteSpace($related)) { $args += @('--related-files', $related) }
+  Invoke-Cli $args
+  Pause-Menu
+}
+
+function Do-LessonList {
+  Start-Action
+  Invoke-Cli @('lesson', 'list')
+  Pause-Menu
+}
+
 function Pause-Menu {
   Write-Host ''
   Write-Host 'Nhấn Enter để quay lại menu......' -ForegroundColor DarkGray
@@ -457,10 +569,12 @@ function Main {
       6 { Do-DoneList }
       7 { Do-LogAdd }
       8 { Do-LogList }
-      9 { Do-SwitchProject }
-      10 { Do-ProjectInit }
-      11 { Do-Archive }
-      12 { Write-Host 'Tạm biệt!'; break }
+      9 { Do-LessonAdd }
+      10 { Do-LessonList }
+      11 { Do-SwitchProject }
+      12 { Do-ProjectInit }
+      13 { Do-Archive }
+      14 { Write-Host 'Tạm biệt!'; break }
     }
   }
 }
