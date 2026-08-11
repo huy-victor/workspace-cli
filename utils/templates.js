@@ -5,11 +5,11 @@
 //   work-log: header + "## [YYYY-MM-DD HH:MM]" + Device/Done/Next/Notes
 //   project.md: # Name / ## Status / ## Requirements / ## Description
 
-export const TODO_HEADER = '<!-- Managed by workspace CLI. Use `workspace todo add` for new tasks and `workspace done add --from-todo` to record completion. -->';
+export const TODO_HEADER = '<!-- Managed by workspace CLI (exzcli). Use `exzcli todo add` for new tasks and `exzcli done add --from-todo` to record completion. -->';
 
 export const DONE_HEADER = '# Done';
 
-export const WORKLOG_HEADER = `<!-- Managed by workspace CLI. Timestamps and device detection are automatic. -->`;
+export const WORKLOG_HEADER = `<!-- Managed by workspace CLI (exzcli). Timestamps and device detection are automatic. -->`;
 
 // todo.md full skeleton (new file)
 export function todoTemplate(projectName) {
