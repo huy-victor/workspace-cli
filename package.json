@@ -2,19 +2,41 @@
   "name": "exzcli",
   "version": "0.2.0",
   "description": "CLI to manage Experiment-Zone workspace docs (todo/done/log) with guided-form",
-  "main": "index.js",
+  "main": "bin/workspace.js",
   "directories": {
     "test": "test"
   },
   "scripts": {
     "test": "node --test"
   },
-  "keywords": [],
-  "author": "",
+  "files": [
+    "bin/",
+    "utils/"
+  ],
+  "keywords": [
+    "workspace",
+    "cli",
+    "docs",
+    "todo",
+    "opencode",
+    "agent"
+  ],
+  "author": "Tu Huy <duchbk64@gmail.com>",
   "license": "ISC",
   "type": "module",
   "bin": {
     "exzcli": "bin/workspace.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huy-victor/exzcli.git"
+  },
+  "homepage": "https://github.com/huy-victor/exzcli#readme",
+  "bugs": {
+    "url": "https://github.com/huy-victor/exzcli/issues"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
     "commander": "^15.0.0"
