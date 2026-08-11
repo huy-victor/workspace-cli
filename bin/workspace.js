@@ -21,19 +21,19 @@ import { readFile } from '../utils/files.js';
 const program = new Command();
 
 program
-  .name('workspace')
+  .name('exzcli')
   .description('Manage workspace docs (todo/done/log) with guided-form conventions')
-  .version('0.1.0');
+  .version('0.2.0');
 
 // Fail fast: device must be known (guided form requires it) and workspace root must exist.
 program.hook('preAction', () => {
   if (device() === 'UNKNOWN') {
-    console.error('[workspace] Cannot detect device. Set COMPUTERNAME or WORKSPACE_DEVICE.');
+    console.error('[exzcli] Cannot detect device. Set COMPUTERNAME or WORKSPACE_DEVICE.');
     process.exit(1);
   }
   const rootErr = checkWorkspaceRoot();
   if (rootErr) {
-    console.error(`[workspace] ${rootErr}`);
+    console.error(`[exzcli] ${rootErr}`);
     process.exit(1);
   }
 });
@@ -93,9 +93,9 @@ todoCmd.command('add <task>')
       section = promptForSection(name);
     }
     const res = todo.addTask(name, task, section);
-    if (res.duplicate) console.log(`[workspace] Todo already exists: "${task}"`);
-    else if (res.sectionCreated) console.log(`[workspace] Added todo: "${task}" (project: ${name}, new section: ${section})`);
-    else console.log(`[workspace] Added todo: "${task}" (project: ${name}${section ? `, section: ${section}` : ''})`);
+    if (res.duplicate) console.log(`[exzcli] Todo already exists: "${task}"`);
+    else if (res.sectionCreated) console.log(`[exzcli] Added todo: "${task}" (project: ${name}, new section: ${section})`);
+    else console.log(`[exzcli] Added todo: "${task}" (project: ${name}${section ? `, section: ${section}` : ''})`);
   });
 
 todoCmd.command('sections')
@@ -105,10 +105,10 @@ todoCmd.command('sections')
     const { name } = resolveProject(opts.project);
     const sections = todo.listSections(readFile(todoPath(name)));
     if (sections.length === 0) {
-      console.log('[workspace] No sections in todo.md');
+      console.log('[exzcli] No sections in todo.md');
       return;
     }
-    console.log(`[workspace] Sections (${name}):`);
+    console.log(`[exzcli] Sections (${name}):`);
     sections.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
   });
 
@@ -118,8 +118,8 @@ todoCmd.command('complete <task>')
   .action(async (task, opts) => {
     const { name } = resolveProject(opts.project);
     const res = todo.completeTask(name, task);
-    if (res.found) console.log(`[workspace] Completed: "${res.task.text}" (project: ${name})`);
-    else console.log(`[workspace] Todo not found: "${task}" (project: ${name})`);
+    if (res.found) console.log(`[exzcli] Completed: "${res.task.text}" (project: ${name})`);
+    else console.log(`[exzcli] Todo not found: "${task}" (project: ${name})`);
   });
 
 todoCmd.command('remove <task>')
@@ -128,8 +128,8 @@ todoCmd.command('remove <task>')
   .action(async (task, opts) => {
     const { name } = resolveProject(opts.project);
     const res = todo.removeTask(name, task);
-    if (res.found) console.log(`[workspace] Removed: "${res.task.text}" (project: ${name})`);
-    else console.log(`[workspace] Todo not found: "${task}" (project: ${name})`);
+    if (res.found) console.log(`[exzcli] Removed: "${res.task.text}" (project: ${name})`);
+    else console.log(`[exzcli] Todo not found: "${task}" (project: ${name})`);
   });
 
 todoCmd.command('list')
@@ -139,10 +139,10 @@ todoCmd.command('list')
     const { name } = resolveProject(opts.project);
     const tasks = todo.listTasks(name);
     if (tasks.length === 0) {
-      console.log(`[workspace] No tasks in todo.md (project: ${name})`);
+      console.log(`[exzcli] No tasks in todo.md (project: ${name})`);
       return;
     }
-    console.log(`[workspace] Todo (${name}):`);
+    console.log(`[exzcli] Todo (${name}):`);
     tasks.forEach((t) => console.log(`  ${t.checked ? '[x]' : '[ ]'} ${t.text}`));
   });
 
@@ -166,10 +166,10 @@ doneCmd.command('add <task>')
       fromTodo: opts.fromTodo,
     });
     if (res.notInTodo) {
-      console.log(`[workspace] --from-todo given but task not in todo.md: "${task}"`);
+      console.log(`[exzcli] --from-todo given but task not in todo.md: "${task}"`);
       return;
     }
-    console.log(`[workspace] Done entry added: "${res.task}" (project: ${name}, ${res.heading})`);
+    console.log(`[exzcli] Done entry added: "${res.task}" (project: ${name}, ${res.heading})`);
   });
 
 doneCmd.command('list')
@@ -181,10 +181,10 @@ doneCmd.command('list')
     const month = opts.month || currentMonth();
     const entries = done.listDone(name, month);
     if (entries.length === 0) {
-      console.log(`[workspace] No done entries for ${month} (project: ${name})`);
+      console.log(`[exzcli] No done entries for ${month} (project: ${name})`);
       return;
     }
-    console.log(`[workspace] Done entries (${name}, ${month}):`);
+    console.log(`[exzcli] Done entries (${name}, ${month}):`);
     for (const e of entries) {
       console.log(`  [${e.heading}] ${e.task}`);
       if (e.goal) console.log(`      Goal: ${e.goal}`);
@@ -205,7 +205,7 @@ logCmd.command('add')
   .action(async (opts) => {
     const { name } = resolveProject(opts.project);
     const res = log.addLog(name, { done: opts.done, next: opts.next, notes: opts.notes });
-    console.log(`[workspace] Log entry added (project: ${name}, ${res.heading})`);
+    console.log(`[exzcli] Log entry added (project: ${name}, ${res.heading})`);
   });
 
 logCmd.command('list')
@@ -217,10 +217,10 @@ logCmd.command('list')
     const month = opts.month || currentMonth();
     const entries = log.listLog(name, month);
     if (entries.length === 0) {
-      console.log(`[workspace] No work-log entries for ${month} (project: ${name})`);
+      console.log(`[exzcli] No work-log entries for ${month} (project: ${name})`);
       return;
     }
-    console.log(`[workspace] Work-log (${name}, ${month}):`);
+    console.log(`[exzcli] Work-log (${name}, ${month}):`);
     for (const e of entries) {
       console.log(`  [${e.heading}] ${e.device}`);
       if (e.done) console.log(`      Done: ${e.done}`);
@@ -238,9 +238,9 @@ projectCmd.command('init')
   .option('--desc <text>', 'project description')
   .action(async (opts) => {
     const res = project.initProject({ name: opts.name, desc: opts.desc });
-    if (res.created) console.log(`[workspace] Project created: ${res.name} (${projectDir(res.name)})`);
+    if (res.created) console.log(`[exzcli] Project created: ${res.name} (${projectDir(res.name)})`);
     else {
-      console.error(`[workspace] ${res.reason}`);
+      console.error(`[exzcli] ${res.reason}`);
       process.exitCode = 1;
     }
   });
@@ -250,10 +250,10 @@ projectCmd.command('list')
   .action(async () => {
     const projects = project.listAllProjects();
     if (projects.length === 0) {
-      console.log('[workspace] No projects found.');
+      console.log('[exzcli] No projects found.');
       return;
     }
-    console.log('[workspace] Projects:');
+    console.log('[exzcli] Projects:');
     projects.forEach((p) => {
       const st = project.getStatus(p);
       console.log(`  ${p} (${st ? st.status : '?'})`);
@@ -269,15 +269,15 @@ projectCmd.command('status')
     if (opts.set) {
       const res = project.setStatus(name, opts.set);
       if (res.error) {
-        console.error(`[workspace] ${res.error}`);
+        console.error(`[exzcli] ${res.error}`);
         process.exitCode = 1;
         return;
       }
-      console.log(`[workspace] ${name}: status → ${res.status}`);
+      console.log(`[exzcli] ${name}: status → ${res.status}`);
       return;
     }
     const st = project.getStatus(name);
-    console.log(`[workspace] ${name}: ${st ? st.status : 'Unknown'}`);
+    console.log(`[exzcli] ${name}: ${st ? st.status : 'Unknown'}`);
   });
 
 // ---- lesson ----
@@ -315,9 +315,9 @@ lessonCmd.command('add')
       debugChecklist: splitList(opts.debugChecklist),
       relatedFiles: splitList(opts.relatedFiles),
     });
-    if (res.created) console.log(`[workspace] Lesson created: ${res.slug}.md`);
+    if (res.created) console.log(`[exzcli] Lesson created: ${res.slug}.md`);
     else {
-      console.error(`[workspace] ${res.reason}`);
+      console.error(`[exzcli] ${res.reason}`);
       process.exitCode = 1;
     }
   });
@@ -327,10 +327,10 @@ lessonCmd.command('list')
   .action(async () => {
     const items = lessons.readLessons();
     if (items.length === 0) {
-      console.log('[workspace] No lessons found.');
+      console.log('[exzcli] No lessons found.');
       return;
     }
-    console.log('[workspace] Lessons:');
+    console.log('[exzcli] Lessons:');
     for (const item of items) {
       const tagText = item.tags ? ` (${item.tags})` : '';
       console.log(`  ${item.slug}.md — ${item.title}${tagText}`);
@@ -348,16 +348,16 @@ archiveCmd.command('month')
     const { name } = resolveProject(opts.project);
     const res = archive.archiveMonth(name, opts.month);
     if (res.error) {
-      console.error(`[workspace] ${res.error}`);
+      console.error(`[exzcli] ${res.error}`);
       process.exitCode = 1;
       return;
     }
     if (res.archived.length === 0) {
-      console.log(`[workspace] Nothing to archive (project: ${name})`);
+      console.log(`[exzcli] Nothing to archive (project: ${name})`);
       return;
     }
     for (const m of res.archived) {
-      console.log(`[workspace] Moved ${path.basename(m.from)} to Archived/`);
+      console.log(`[exzcli] Moved ${path.basename(m.from)} to Archived/`);
     }
   });
 
@@ -369,14 +369,14 @@ archiveCmd.command('all')
     for (const r of results) {
       if (r.archived.length === 0) continue;
       total += r.archived.length;
-      console.log(`[workspace] ${r.project}:`);
+      console.log(`[exzcli] ${r.project}:`);
       for (const m of r.archived) {
         console.log(`  Moved ${path.basename(m.from)} to Archived/`);
       }
     }
     console.log(total === 0
-      ? '[workspace] Nothing to archive across all projects.'
-      : `[workspace] Archived ${total} file(s) across ${results.filter((r) => r.archived.length > 0).length} project(s).`);
+      ? '[exzcli] Nothing to archive across all projects.'
+      : `[exzcli] Archived ${total} file(s) across ${results.filter((r) => r.archived.length > 0).length} project(s).`);
   });
 
 // Show resolved workspace root (runs before preAction hook, so check explicitly)
@@ -384,7 +384,7 @@ program.option('--root', 'print resolved workspace root and exit');
 program.on('option:root', () => {
   const rootErr = checkWorkspaceRoot();
   if (rootErr) {
-    console.error(`[workspace] ${rootErr}`);
+    console.error(`[exzcli] ${rootErr}`);
     process.exit(1);
   }
   console.log(workspaceRoot());
@@ -393,7 +393,7 @@ program.on('option:root', () => {
 
 program.parseAsync(process.argv).catch((err) => {
   if (err?.code !== 'commander.helpDisplayed') {
-    console.error(`[workspace] ${err?.message || err}`);
+    console.error(`[exzcli] ${err?.message || err}`);
     process.exitCode = 1;
   }
 });

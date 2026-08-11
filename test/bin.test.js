@@ -29,7 +29,7 @@ function teardown(base) {
 test('--help exits 0 and lists commands', () => {
   const r = run(['--help']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /Usage: workspace/);
+  assert.match(r.stdout, /Usage: exzcli/);
   assert.match(r.stdout, /todo/);
   assert.match(r.stdout, /done/);
   assert.match(r.stdout, /project/);
@@ -38,7 +38,7 @@ test('--help exits 0 and lists commands', () => {
 test('--version prints version', () => {
   const r = run(['--version']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /0\.1\.0/);
+  assert.match(r.stdout, /0\.2\.0/);
 });
 
 test('--root prints workspace root (exists)', () => {
