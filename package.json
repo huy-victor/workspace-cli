@@ -1,6 +1,6 @@
 {
   "name": "exzcli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "CLI to manage Experiment-Zone workspace docs (todo/done/log) with guided-form",
   "main": "bin/workspace.js",
   "directories": {
