@@ -88,6 +88,37 @@ export function archivedDir(name) {
   return path.join(projectDir(name), 'Archived');
 }
 
+// Done projects live under System/Archived/<name> (per EZ convention).
+export function systemArchivedDir() {
+  return path.join(workspaceRoot(), 'System', 'Archived');
+}
+
+export function archivedProjectDir(name) {
+  return path.join(systemArchivedDir(), name);
+}
+
+// List archived project folder names directly under System/Archived/. Only dirs.
+export function listArchivedProjects() {
+  const dir = systemArchivedDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
+}
+
+// Project location: 'Projects' (active), 'Archived' (System/Archived), or null.
+export function findProject(name) {
+  if (projectExists(name)) return 'Projects';
+  if (fs.existsSync(archivedProjectDir(name))) return 'Archived';
+  return null;
+}
+
+// True if project exists in either Projects/ or System/Archived/.
+export function projectExistsAnywhere(name) {
+  return findProject(name) !== null;
+}
+
 export function monthFileArchived(name, prefix, month) {
   return path.join(archivedDir(name), monthFileName(prefix, month));
 }

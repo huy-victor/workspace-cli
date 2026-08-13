@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { initProject, listAllProjects, getStatus, setStatus } from '../utils/project.js';
-import { projectDir, projectExists } from '../utils/paths.js';
+import { projectDir, projectExists, archivedProjectDir } from '../utils/paths.js';
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wcli-proj-'));
   fs.mkdirSync(path.join(base, 'Projects'), { recursive: true });
@@ -127,5 +127,57 @@ test('setStatus resolves a duplicate legacy Status heading without dropping its 
     const meta = fs.readFileSync(file, 'utf8');
     assert.match(meta, /## Status: Active/);
     assert.match(meta, /## Status details\nActive stack/);
+  } finally { teardown(base); }
+});
+
+test('setStatus Done archives the project to System/Archived (with month files)', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'p1', desc: 'x' });
+    fs.writeFileSync(path.join(projectDir('p1'), '2026-06-done.md'), 'old');
+    const res = setStatus('p1', 'Done');
+    assert.equal(res.status, 'Done');
+    assert.ok(res.archived);
+    assert.equal(res.archived.monthFiles, 1);
+    // gone from Projects/, present in System/Archived/
+    assert.ok(!fs.existsSync(projectDir('p1')));
+    assert.ok(fs.existsSync(path.join(archivedProjectDir('p1'), 'project.md')));
+    // status readable from archived location
+    assert.equal(getStatus('p1').status, 'Done');
+  } finally { teardown(base); }
+});
+
+test('setStatus Active restores an archived project back to Projects/', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'p1', desc: 'x' });
+    setStatus('p1', 'Done');
+    assert.ok(!fs.existsSync(projectDir('p1')));
+    const res = setStatus('p1', 'Active');
+    assert.equal(res.status, 'Active');
+    assert.ok(res.restored);
+    assert.ok(fs.existsSync(projectDir('p1')));
+    assert.ok(!fs.existsSync(archivedProjectDir('p1')));
+    assert.equal(getStatus('p1').status, 'Active');
+  } finally { teardown(base); }
+});
+
+test('setStatus Satisfied on a normal project does not move it', () => {
+  const base = setup();
+  try {
+    initProject({ name: 'p1', desc: 'x' });
+    const res = setStatus('p1', 'Satisfied');
+    assert.equal(res.status, 'Satisfied');
+    assert.ok(!res.archived && !res.restored);
+    assert.ok(fs.existsSync(projectDir('p1')));
+  } finally { teardown(base); }
+});
+
+test('setStatus Done for nonexistent project returns error', () => {
+  const base = setup();
+  try {
+    const res = setStatus('nope', 'Done');
+    assert.ok(res.error);
+    assert.match(res.error, /not found/);
   } finally { teardown(base); }
 });

@@ -7,7 +7,7 @@ import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
 import { device } from '../utils/device.js';
-import { workspaceRoot, checkWorkspaceRoot, projectDir, todoPath } from '../utils/paths.js';
+import { workspaceRoot, checkWorkspaceRoot, projectDir, todoPath, listArchivedProjects } from '../utils/paths.js';
 import { resolveProject } from '../utils/prompt.js';
 import * as todo from '../utils/todo.js';
 import * as done from '../utils/done.js';
@@ -246,18 +246,26 @@ projectCmd.command('init')
   });
 
 projectCmd.command('list')
-  .description('List projects')
+  .description('List projects (active + archived)')
   .action(async () => {
     const projects = project.listAllProjects();
     if (projects.length === 0) {
       console.log('[exzcli] No projects found.');
-      return;
+    } else {
+      console.log('[exzcli] Projects:');
+      projects.forEach((p) => {
+        const st = project.getStatus(p);
+        console.log(`  ${p} (${st ? st.status : '?'})`);
+      });
     }
-    console.log('[exzcli] Projects:');
-    projects.forEach((p) => {
-      const st = project.getStatus(p);
-      console.log(`  ${p} (${st ? st.status : '?'})`);
-    });
+    const archived = listArchivedProjects();
+    if (archived.length > 0) {
+      console.log('[exzcli] Archived projects (System/Archived):');
+      archived.forEach((p) => {
+        const st = project.getStatus(p);
+        console.log(`  ${p} (${st ? st.status : '?'})`);
+      });
+    }
   });
 
 projectCmd.command('status')
@@ -265,7 +273,7 @@ projectCmd.command('status')
   .option('--name <kebab>', 'project name (default: guided list)')
   .option('--set <Active|Satisfied|Done>', 'set status')
   .action(async (opts) => {
-    const { name } = resolveProject(opts.name);
+    const { name } = resolveProject(opts.name, true); // allow finding archived projects too
     if (opts.set) {
       const res = project.setStatus(name, opts.set);
       if (res.error) {
@@ -274,6 +282,14 @@ projectCmd.command('status')
         return;
       }
       console.log(`[exzcli] ${name}: status → ${res.status}`);
+      if (res.archived) {
+        const { monthFiles } = res.archived;
+        if (monthFiles > 0) console.log(`[exzcli] Archived ${monthFiles} month file(s) → ${name}/Archived/`);
+        console.log(`[exzcli] Project moved to System/Archived/${name}`);
+      }
+      if (res.restored) {
+        console.log(`[exzcli] Project restored from System/Archived/${name}`);
+      }
       return;
     }
     const st = project.getStatus(name);

@@ -5,11 +5,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  projectsDir, projectDir, listProjects, projectExists,
+  projectsDir, projectDir, listProjects, projectExists, findProject, archivedProjectDir,
   isValidProjectName, projectMetaPath, todoPath, archivedDir,
 } from './paths.js';
 import { todoTemplate } from './templates.js';
 import { ensureFile } from './files.js';
+import { archiveProject, restoreProject } from './archiveProject.js';
 
 // Scaffold a new project folder.
 // opts: { name, desc }
@@ -40,10 +41,13 @@ export function listAllProjects() {
   return listProjects();
 }
 
-// Read project status. Returns { name, status } or null if missing.
+// Read project status from wherever the project lives (Projects/ or System/Archived/).
+// Returns { name, status } or null if missing.
 export function getStatus(name) {
-  if (!projectExists(name)) return null;
-  const p = projectMetaPath(name);
+  const location = findProject(name);
+  if (!location) return null;
+  const metaDir = location === 'Archived' ? archivedProjectDir(name) : projectDir(name);
+  const p = path.join(metaDir, 'project.md');
   if (!fs.existsSync(p)) return { name, status: 'Unknown' };
   const meta = fs.readFileSync(p, 'utf8');
   const canonical = meta.match(/^## Status:\s*(Active|Satisfied|Done)\s*$/m);
@@ -54,13 +58,22 @@ export function getStatus(name) {
 }
 
 // Set project status. status ∈ {Active, Satisfied, Done}
-// Returns { name, status } or { error }.
+// Side effects:
+//  - Done      → auto-archive old month files, then move folder to System/Archived/ (archiveProject).
+//  - Active/Satisfied → if project lives in System/Archived/, move it back to Projects/ (restoreProject)
+//                BEFORE writing status (avoid state mismatch: folder archived but status active).
+// Returns { name, status, archived? | restored?, error? }.
 export function setStatus(name, status) {
   if (!['Active', 'Satisfied', 'Done'].includes(status)) {
     return { error: `Invalid status "${status}". Use Active | Satisfied | Done.` };
   }
-  if (!projectExists(name)) return { error: `Project not found: ${name}.` };
-  const p = projectMetaPath(name);
+  const location = findProject(name);
+  if (!location) {
+    return { error: `Project not found: ${name}.` };
+  }
+  // project.md path depends on where the project currently lives.
+  const metaDir = location === 'Archived' ? archivedProjectDir(name) : projectDir(name);
+  const p = path.join(metaDir, 'project.md');
   if (!fs.existsSync(p)) return { error: `No project.md for ${name}. Run 'workspace project init' first.` };
   const meta = fs.readFileSync(p, 'utf8');
   let updated = meta;
@@ -83,6 +96,28 @@ export function setStatus(name, status) {
     updated = meta.replace(/^(\uFEFF?# .+)$/m, `$1\n\n## Status: ${status}`);
     if (updated === meta) return { error: `Cannot add Status to ${name}/project.md (no # title).` };
   }
+
+  // Status is Done: write it, then archive (move to System/Archived/).
+  if (status === 'Done') {
+    fs.writeFileSync(p, updated);
+    const moved = archiveProject(name);
+    if (moved.error) {
+      return { name, status, error: `Status set to Done but archive failed: ${moved.error}` };
+    }
+    return { name, status, archived: moved };
+  }
+
+  // Active/Satisfied: if the project is archived, restore it to Projects/ first,
+  // then write status into the restored project.md.
+  if (location === 'Archived') {
+    const moved = restoreProject(name);
+    if (moved.error) {
+      return { error: `Project is archived (System/Archived/${name}) but restore failed: ${moved.error}` };
+    }
+    fs.writeFileSync(path.join(projectDir(name), 'project.md'), updated);
+    return { name, status, restored: moved };
+  }
+
   fs.writeFileSync(p, updated);
   return { name, status };
 }

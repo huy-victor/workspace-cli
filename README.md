@@ -25,6 +25,16 @@ exzcli --root          # print workspace root
 - `exzcli lesson add --title <t> [--tags] [--context] ...` / `lesson list`
 - `exzcli archive month [--project]` / `archive all`
 
+### Project status & archiving
+- `exzcli project status --name <kebab> --set Done`
+  auto-archives the project: first moves closed-month `YYYY-MM-done.md` /
+  `YYYY-MM-work-log.md` into the project's own `Archived/`, then moves the
+  whole folder from `Projects/<kebab>` to `System/Archived/<kebab>`.
+- `exzcli project status --name <kebab> --set Active|Satisfied` on an archived
+  project automatically restores it back to `Projects/<kebab>`.
+- `exzcli project list` shows active projects, then archived ones under
+  `System/Archived/`. `project status` finds projects in both locations.
+
 All project ops accept `--project <name>` (kebab-case); without it the CLI
 lists projects and prompts the agent to pick. Never hand-edit these files —
 the CLI owns the format, timestamps, and device detection.
