@@ -6,6 +6,7 @@
 import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { device } from '../utils/device.js';
 import { workspaceRoot, checkWorkspaceRoot, projectDir, todoPath, listArchivedProjects } from '../utils/paths.js';
 import { resolveProject } from '../utils/prompt.js';
@@ -15,15 +16,22 @@ import * as log from '../utils/log.js';
 import * as project from '../utils/project.js';
 import * as archive from '../utils/archive.js';
 import * as lessons from '../utils/lessons.js';
+import * as scripts from '../utils/scripts.js';
 import { currentMonth } from '../utils/date.js';
 import { readFile } from '../utils/files.js';
+
+// Single source of truth for the version: package.json (avoids a hardcoded
+// copy drifting out of sync, as happened with 0.2.0 vs 0.2.1).
+const pkg = JSON.parse(
+  fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'),
+);
 
 const program = new Command();
 
 program
   .name('exzcli')
   .description('Manage workspace docs (todo/done/log) with guided-form conventions')
-  .version('0.2.0');
+  .version(pkg.version);
 
 // Fail fast: device must be known (guided form requires it) and workspace root must exist.
 program.hook('preAction', () => {
@@ -393,6 +401,68 @@ archiveCmd.command('all')
     console.log(total === 0
       ? '[exzcli] Nothing to archive across all projects.'
       : `[exzcli] Archived ${total} file(s) across ${results.filter((r) => r.archived.length > 0).length} project(s).`);
+  });
+
+// ---- script ----
+const scriptCmd = program.command('script').description('Manage runnable scripts under System/scripts/ (metadata + placement)');
+
+scriptCmd.command('register <file>')
+  .description('Add embedded metadata + place script under System/scripts/<project>/')
+  .requiredOption('--project <name>', 'service/project name (kebab-case) → System/scripts/<name>/')
+  .option('--description <text>', 'one-line description of what the script does')
+  .option('--device <any|PC|Dell|phone>', 'where the script runs (default: any)')
+  .option('--run <text>', 'how to run, e.g. `python3 oracle_claimer.py`')
+  .option('--depends <text>', 'dependencies, e.g. `telegram.env, playwright`')
+  .option('--force', 'overwrite destination if it already exists')
+  .action(async (file, opts) => {
+    const res = scripts.registerScript(file, {
+      project: opts.project,
+      description: opts.description,
+      device: opts.device,
+      run: opts.run,
+      depends: opts.depends,
+      force: opts.force,
+    });
+    if (res.error) {
+      console.error(`[exzcli] ${res.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`[exzcli] Registered: ${res.dest}${res.moved ? ' (moved)' : ''}`);
+  });
+
+scriptCmd.command('list')
+  .description('List registered scripts (service | file | device | description)')
+  .option('--project <name>', 'filter by service/project name')
+  .action(async (opts) => {
+    const items = scripts.listScripts().filter((s) => !opts.project || s.service === opts.project);
+    if (items.length === 0) {
+      console.log(opts.project
+        ? `[exzcli] No scripts registered for "${opts.project}".`
+        : '[exzcli] No scripts registered under System/scripts/.');
+      return;
+    }
+    console.log('[exzcli] Scripts:');
+    for (const s of items) {
+      const meta = [s.device || 'any', s.description].filter(Boolean).join(' | ');
+      console.log(`  ${s.service}/${s.file}${meta ? ` — ${meta}` : ''}`);
+    }
+  });
+
+scriptCmd.command('scan')
+  .description('Find stray scripts in Projects/ and System/Archived/ (`.js` report-only)')
+  .option('--fix', 'move stray scripts (except .js) into System/scripts/<project>/')
+  .action(async (opts) => {
+    const found = scripts.scanStrayScripts({ fix: opts.fix });
+    if (found.length === 0) {
+      console.log('[exzcli] No stray scripts found.');
+      return;
+    }
+    for (const f of found) {
+      if (f.moved) console.log(`[exzcli] Moved → ${f.path}`);
+      else if (f.skipped) console.log(`[exzcli] Skipped (${f.skipped})`);
+      else console.log(`[exzcli] Stray ${f.ext}: ${f.path}`);
+    }
   });
 
 // Show resolved workspace root (runs before preAction hook, so check explicitly)

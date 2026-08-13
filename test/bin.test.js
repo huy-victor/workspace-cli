@@ -33,12 +33,13 @@ test('--help exits 0 and lists commands', () => {
   assert.match(r.stdout, /todo/);
   assert.match(r.stdout, /done/);
   assert.match(r.stdout, /project/);
+  assert.match(r.stdout, /script/);
 });
 
 test('--version prints version', () => {
   const r = run(['--version']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /0\.2\.0/);
+  assert.match(r.stdout, /0\.3\.0/);
 });
 
 test('--root prints workspace root (exists)', () => {
@@ -206,3 +207,55 @@ test('archive month moves older files', () => {
     assert.ok(fs.existsSync(path.join(proj, 'Archived', '2026-06-done.md')));
   } finally { teardown(base); }
 });
+
+test('script register moves into System/scripts/<project> + adds metadata', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    const stray = path.join(base, 'Projects', 'demo', 'do.py');
+    fs.writeFileSync(stray, 'import os\n');
+    const r = run(['script', 'register', stray, '--project', 'demo', '--description', 'does a thing', '--device', 'PC'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Registered/);
+    assert.match(r.stdout, /moved/);
+    const dest = path.join(base, 'System', 'scripts', 'demo', 'do.py');
+    assert.ok(fs.existsSync(dest), 'script must be under System/scripts/demo/');
+    const content = fs.readFileSync(dest, 'utf8');
+    assert.match(content, /# ---/);
+    assert.match(content, /# project: demo/);
+    assert.match(content, /# description: does a thing/);
+    assert.match(content, /# device: PC/);
+  } finally { teardown(base); }
+});
+
+test('script list reads registered metadata', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    const stray = path.join(base, 'Projects', 'demo', 'do.py');
+    fs.writeFileSync(stray, 'import os\n');
+    run(['script', 'register', stray, '--project', 'demo', '--description', 'does a thing'], env);
+    const r = run(['script', 'list'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /demo\/do\.py/);
+    assert.match(r.stdout, /does a thing/);
+  } finally { teardown(base); }
+});
+
+test('script scan --fix moves stray .py but leaves .js in place', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    const proj = path.join(base, 'Projects', 'demo');
+    fs.writeFileSync(path.join(proj, 'stray.py'), 'print(1)\n');
+    fs.writeFileSync(path.join(proj, 'content.js'), '// extension code\n');
+    const r = run(['script', 'scan', '--fix'], env);
+    assert.equal(r.status, 0);
+    // .py moved
+    assert.ok(fs.existsSync(path.join(base, 'System', 'scripts', 'demo', 'stray.py')));
+    assert.ok(!fs.existsSync(path.join(proj, 'stray.py')));
+    // .js untouched
+    assert.ok(fs.existsSync(path.join(proj, 'content.js')));
+  } finally { teardown(base); }
+});
+

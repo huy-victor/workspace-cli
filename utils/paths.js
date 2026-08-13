@@ -24,6 +24,16 @@ export function projectsDir() {
   return path.join(workspaceRoot(), 'Projects');
 }
 
+// Single home for ALL runnable scripts (per System/README.md Conventions).
+export function scriptsDir() {
+  return path.join(workspaceRoot(), 'System', 'scripts');
+}
+
+// Per-service subfolder under System/scripts/ (multi-file stacks).
+export function serviceScriptsDir(name) {
+  return path.join(scriptsDir(), name);
+}
+
 export function lessonsDir() {
   return path.join(workspaceRoot(), 'Lessons');
 }

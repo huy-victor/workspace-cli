@@ -24,6 +24,20 @@ exzcli --root          # print workspace root
 - `exzcli project init --name <kebab> [--desc]` / `list` / `status [--set]`
 - `exzcli lesson add --title <t> [--tags] [--context] ...` / `lesson list`
 - `exzcli archive month [--project]` / `archive all`
+- `exzcli script register <file> --project <name> [...]` / `list` / `scan [--fix]`
+
+### Runnable scripts (`exzcli script`)
+Enforces the workspace convention that every runnable script lives under
+`System/scripts/<service>/` and carries an embedded comment-delimited metadata
+block (`project`, `description`, `device`, `run`, `depends`).
+
+- `register` places the script in `System/scripts/<project>/` (or just attaches
+  metadata if it is already there) and writes the block, handling per-language
+  comment style + insertion point (Python coding header, shell shebang, PS1 BOM,
+  batch `REM`, JS `//`).
+- `list [--project]` prints service/file/device/description from the metadata.
+- `scan [--fix]` finds stray scripts in `Projects/` and `System/Archived/`;
+  `--fix` moves them (`.js` is report-only — may be real app/extension code).
 
 ### Project status & archiving
 - `exzcli project status --name <kebab> --set Done`
