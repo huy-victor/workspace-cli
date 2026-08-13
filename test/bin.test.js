@@ -259,3 +259,19 @@ test('script scan --fix moves stray .py but leaves .js in place', () => {
   } finally { teardown(base); }
 });
 
+test('script scan ignores node_modules and dot-dirs', () => {
+  const base = setup();
+  try {
+    const env = { COMPUTERNAME: 'VICTORHUYPC', WORKSPACE_ROOT: base };
+    const proj = path.join(base, 'Projects', 'demo');
+    fs.mkdirSync(path.join(proj, 'node_modules', '.bin'), { recursive: true });
+    fs.mkdirSync(path.join(proj, '.opencode'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'node_modules', '.bin', 'tool.cmd'), '@echo off\n');
+    fs.writeFileSync(path.join(proj, '.opencode', 'state.ps1'), 'x\n');
+    const r = run(['script', 'scan'], env);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /No stray scripts found/);
+  } finally { teardown(base); }
+});
+
+

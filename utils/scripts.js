@@ -159,9 +159,15 @@ export function registerScript(inputPath, opts) {
 
 // ---- list / scan ----
 
+// Directories to skip while walking: package/tooling internals, not runnable
+// workspace scripts. `node_modules` (npm deps), `.opencode` (tool state), and
+// any other dot-dir (.git, .reasonix, …) are noise for `scan`.
+const SKIP_DIRS = new Set(['node_modules', '.git', '.opencode', '.reasonix']);
+
 function walk(dir, cb) {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory() && (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.'))) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full, cb);
     else if (entry.isFile()) cb(full);
